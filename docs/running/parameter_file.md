@@ -43,7 +43,7 @@ These options specify the format of the simulation particle and FoF group data. 
 | <div style="width:275px">Property</div> | <div style="width:50px">Default</div>       | <div style="width:100px">Description</div>       |
 | :-------------------------------------- | :----------------------------------------------- | :----------------------------------------------- |
 | `SnapshotFormat`                   | `gadget` | The format used by files containing the particle information. Accepted values are `gadget`, `gadget4`, `apostle` and `swiftsim`. |
-| `GroupFileFormat`                           | `gadget3_int` | The format used by the files containing the FoF memberships of particles. |
+| `GroupFileFormat`                           | `gadget3_int` | The format used by the files containing the FoF memberships of particles. `membership_hdf5` reads per-particle group IDs from HDF5 files with configurable names, written by any FoF code; see [FoF groups from per-particle HDF5 files](membership_groups.md). |
 | `ParticlesSplit`                           | 1 for `swiftsim`, 0 otherwise | If particles split in the simulation, in which case their splitting history needs to be provided. Only implemented for `Swift` hydrodynamical simulations, and always 0 for other formats.|
 | `SaveBoundParticleProperties`                           | 0 | If the position, velocity, mass and type of particles bound to subhaloes should be saved alongside the subhalo catalogues. It also includes thermal energy if thermal unbinding is enabled. |
 | `SaveBoundParticleBindingEnergies`                           | 0 | If the internally calculated binding energies of particles bound to subhaloes should be saved alongside the subhalo catalogues. |
