@@ -18,7 +18,7 @@ These parameters set the format of the simulation, how the output of the simulat
 | :-------------------------------------- | :----------------------------------------------- | :----------------------------------------------- |
 | `SnapshotPath`                   | - | Path to the files containing the particle information.                   |
 | `HaloPath`                           | - | Path to the files containing the particle FoF group memberships. |
-| `SnapshotFileBase`                           | - | Base name for the snapshot files. |
+| `SnapshotFileBase`                           | - | Base name for the snapshot files. Not required when `SnapshotFormat` is `generic_hdf5`. |
 | `SnapshotDirBase`                           | - | Base name for the directories where snapshot subfiles are saved, if applicable. If there is no subdirectory,  omit this option.|
 | `SubhaloPath`                           | - | Base directory where the subhalo catalogues will be saved. |
 | `MinSnapshotIndex`                           | 0 | The minimum output number for the HBT-HERONS analysis. |
@@ -42,7 +42,7 @@ These options specify the format of the simulation particle and FoF group data. 
 
 | <div style="width:275px">Property</div> | <div style="width:50px">Default</div>       | <div style="width:100px">Description</div>       |
 | :-------------------------------------- | :----------------------------------------------- | :----------------------------------------------- |
-| `SnapshotFormat`                   | `gadget` | The format used by files containing the particle information. Accepted values are `gadget`, `gadget4`, `apostle` and `swiftsim`. |
+| `SnapshotFormat`                   | `gadget` | The format used by files containing the particle information. Accepted values are `gadget`, `gadget4`, `apostle`, `swiftsim` and [`generic_hdf5`](generic_hdf5.md) (HDF5 files of any layout, described in the parameter file). |
 | `GroupFileFormat`                           | `gadget3_int` | The format used by the files containing the FoF memberships of particles. `membership_hdf5` reads per-particle group IDs from HDF5 files with configurable names, written by any FoF code; see [FoF groups from per-particle HDF5 files](membership_groups.md). |
 | `ParticlesSplit`                           | 1 for `swiftsim`, 0 otherwise | If particles split in the simulation, in which case their splitting history needs to be provided. Only implemented for `Swift` hydrodynamical simulations, and always 0 for other formats.|
 | `SaveBoundParticleProperties`                           | 0 | If the position, velocity, mass and type of particles bound to subhaloes should be saved alongside the subhalo catalogues. It also includes thermal energy if thermal unbinding is enabled. |
