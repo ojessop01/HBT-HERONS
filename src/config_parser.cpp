@@ -314,7 +314,7 @@ void Parameter_t::CheckRequiredParameters()
     error_message << "SubhaloPath: Mandatory parameter not found." << std::endl;
     throw std::invalid_argument(error_message.str());
   }
-  if(!IsSet[3])
+  if(!IsSet[3] && SnapshotFormat != "ramses")
   {
     error_message << "SnapshotFileBase: Mandatory parameter not found." << std::endl;
     throw std::invalid_argument(error_message.str());
@@ -485,6 +485,32 @@ void Parameter_t::CheckValidityParameters()
     throw std::invalid_argument(error_message.str());
   }
 
+  if (SnapshotFormat == "ramses")
+  {
+    if (BoxSize <= 0)
+    {
+      error_message << "BoxSize must be positive for SnapshotFormat ramses." << std::endl;
+      throw std::invalid_argument(error_message.str());
+    }
+    if (SofteningHalo <= 0)
+    {
+      error_message << "SofteningHalo must be positive for SnapshotFormat ramses." << std::endl;
+      throw std::invalid_argument(error_message.str());
+    }
+    if (LengthInMpch <= 0 || VelInKmS <= 0 || MassInMsunh <= 0)
+    {
+      error_message << "LengthInMpch, VelInKmS and MassInMsunh must be positive for SnapshotFormat ramses." << std::endl;
+      throw std::invalid_argument(error_message.str());
+    }
+#ifndef DM_ONLY
+    if (!(TracerParticleBitMask & (1 << TypeDM)))
+    {
+      error_message << "TracerParticleTypes must include dark matter (type 1) for SnapshotFormat ramses." << std::endl;
+      throw std::invalid_argument(error_message.str());
+    }
+#endif
+  }
+
   /* Cannot say we subsample in DMO and then disable DM particle subsampling.
    * Conversely, we cannot subsample in hydro and then disable subsampling for all
    * relevant particle types */
@@ -492,7 +518,8 @@ void Parameter_t::CheckValidityParameters()
 #ifdef DM_ONLY
     std::vector<int> TestParticleTypes = {1};
 #else
-    std::vector<int> TestParticleTypes = {0, 1, 4, 5};
+    std::vector<int> TestParticleTypes = (SnapshotFormat == "ramses") ? std::vector<int>{1}
+                                                                      : std::vector<int>{0, 1, 4, 5};
 #endif
 
     /* Create a bit mask corresponding to disabling subsampling for all relevant types */
