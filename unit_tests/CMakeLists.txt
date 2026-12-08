@@ -57,6 +57,7 @@ foreach(TEST_NAME
     test_myalltoall
     test_membership_hdf5
     test_ramses_io
+    test_generic_hdf5_io
   )
 
   add_executable(${TEST_NAME} ${TEST_NAME}.cpp $<TARGET_OBJECTS:hbtfuncs> $<TARGET_OBJECTS:testfuncs>)
@@ -83,3 +84,17 @@ set_tests_properties(test_ramses_end_to_end PROPERTIES ENVIRONMENT OMP_NUM_THREA
 # Program to test ID matching code on a large simulation snapshot
 add_executable(match_snapshot_ids match_snapshot_ids.cpp $<TARGET_OBJECTS:hbtfuncs> $<TARGET_OBJECTS:testfuncs>)
 target_link_libraries(match_snapshot_ids ${MPI_C_LIBRARIES} ${MPI_CXX_LIBRARIES} ${HDF5_C_LIBRARIES} ${HDF5_HL_LIBRARIES})
+
+# End-to-end generic_hdf5 + membership_hdf5 test running the real HBT executable on 1 and 2 MPI ranks
+add_executable(test_generic_hdf5_end_to_end test_generic_hdf5_end_to_end.cpp verify.cpp)
+target_link_libraries(test_generic_hdf5_end_to_end ${HDF5_C_LIBRARIES} ${HDF5_HL_LIBRARIES})
+add_test(
+  NAME test_generic_hdf5_end_to_end
+  COMMAND $<TARGET_FILE:test_generic_hdf5_end_to_end>
+          ${MPIEXEC_EXECUTABLE}
+          ${MPIEXEC_NUMPROC_FLAG}
+          $<TARGET_FILE:HBT>
+          ${CMAKE_CURRENT_BINARY_DIR}/generic_hdf5_e2e_work
+          "${HBT_MPI_TEST_FLAGS}"
+)
+set_tests_properties(test_generic_hdf5_end_to_end PROPERTIES ENVIRONMENT OMP_NUM_THREADS=${HBT_TEST_OMP_NUM_THREADS})
