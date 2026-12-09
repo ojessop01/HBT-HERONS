@@ -68,6 +68,9 @@ bool Parameter_t::TrySingleValueParameter(std::string ParameterName, std::string
   TrySetPar(TreeNodeOpenAngle);
   TrySetPar(TreeMinNumOfCells);
   TrySetPar(MaxSampleSizeOfPotentialEstimate);
+  TrySetPar(GroupFileNamePattern);
+  TrySetPar(GroupNullIdAttribute);
+  TrySetPar(GroupNullId);
   TrySetPar(RefineMostBoundParticle);
   TrySetPar(BoundFractionCenterRefinement);
   TrySetPar(MassInMsunh);
@@ -93,6 +96,14 @@ bool Parameter_t::TrySingleValueParameter(std::string ParameterName, std::string
 
 bool Parameter_t::TryMultipleValueParameter(std::string ParameterName, std::stringstream &ParameterValues)
 {
+  if (ParameterName == "GroupParticleIdDatasets" || ParameterName == "GroupIdDatasets")
+  {
+    auto &list = (ParameterName == "GroupParticleIdDatasets") ? GroupParticleIdDatasets : GroupIdDatasets;
+    list.clear(); // To remove default values
+    for (std::string s; ParameterValues >> s;)
+      list.push_back(s);
+    return true;
+  }
 
   if (ParameterName == "SnapshotIdList")
   {
@@ -234,7 +245,8 @@ void Parameter_t::ParseConfigFile(const char *param_file)
   TreeNodeResolutionHalf = TreeNodeResolution / 2.;
   TreeNodeOpenAngleSquare = TreeNodeOpenAngle * TreeNodeOpenAngle;
 
-  if (GroupFileFormat == "apostle_particle_index" || GroupFileFormat == "swiftsim_particle_index")
+  if (GroupFileFormat == "apostle_particle_index" || GroupFileFormat == "swiftsim_particle_index" ||
+      GroupFileFormat == "membership_hdf5")
     GroupLoadedFullParticle = true;
 
   ReadSnapshotNameList();
@@ -336,6 +348,23 @@ bool ContainsDuplicateValues(const std::vector<int> &InputVectorParameter)
 void Parameter_t::CheckValidityParameters()
 {
   std::stringstream error_message; /* In case we need to raise an error. */
+
+  if (GroupFileFormat == "membership_hdf5")
+  {
+    if (GroupFileNamePattern.empty())
+    {
+      error_message << "GroupFileNamePattern must be set for GroupFileFormat membership_hdf5 "
+                    << "(for example: GroupFileNamePattern fof_{snapshot:3}.hdf5)." << std::endl;
+      throw std::invalid_argument(error_message.str());
+    }
+    if (GroupParticleIdDatasets.empty() || GroupParticleIdDatasets.size() != GroupIdDatasets.size())
+    {
+      error_message << "GroupParticleIdDatasets and GroupIdDatasets must list the same, non-zero number of datasets "
+                    << "(got " << GroupParticleIdDatasets.size() << " and " << GroupIdDatasets.size() << ")."
+                    << std::endl;
+      throw std::invalid_argument(error_message.str());
+    }
+  }
 
   /* Unbinding stops once Nbound >= BoundMassPrecision * Nlast, which never
    * happens for values above 1. */
@@ -564,6 +593,11 @@ void Parameter_t::BroadCast(MpiWorker_t &world, int root)
   _SyncBool(PotentialEstimateUpscaleMassesPerType);
   _SyncVec(SnapshotIdList, MPI_INT);
   world.SyncVectorString(SnapshotNameList, root);
+  _SyncVec(GroupFileNamePattern, MPI_CHAR);
+  world.SyncVectorString(GroupParticleIdDatasets, root);
+  world.SyncVectorString(GroupIdDatasets, root);
+  _SyncVec(GroupNullIdAttribute, MPI_CHAR);
+  _SyncAtom(GroupNullId, MPI_HBT_INT);
 
   _SyncReal(MajorProgenitorMassRatio);
 #ifdef ALLOW_BINARY_SYSTEM
@@ -661,6 +695,20 @@ void Parameter_t::DumpParameters()
     for (auto &&i : SnapshotNameList)
       version_file << " " << i;
     version_file << std::endl;
+  }
+  if (GroupFileFormat == "membership_hdf5")
+  {
+    DumpPar(GroupFileNamePattern);
+    version_file << "GroupParticleIdDatasets";
+    for (auto &&s : GroupParticleIdDatasets)
+      version_file << " " << s;
+    version_file << std::endl;
+    version_file << "GroupIdDatasets";
+    for (auto &&s : GroupIdDatasets)
+      version_file << " " << s;
+    version_file << std::endl;
+    DumpPar(GroupNullIdAttribute);
+    DumpPar(GroupNullId);
   }
 
   DumpHeader("Particle Properties");

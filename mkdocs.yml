@@ -69,6 +69,7 @@ nav:
   - Running:
     - ./running/start.md
     - ./running/parameter_file.md
+    - ./running/membership_groups.md
     - ./running/diagnostics.md
   - Outputs:
       - ./outputs/format.md
