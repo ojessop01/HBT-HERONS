@@ -71,6 +71,30 @@ bool Parameter_t::TrySingleValueParameter(std::string ParameterName, std::string
   TrySetPar(GroupFileNamePattern);
   TrySetPar(GroupNullIdAttribute);
   TrySetPar(GroupNullId);
+  TrySetPar(SnapshotFileNamePattern);
+  TrySetPar(SnapshotIdDataset);
+  TrySetPar(SnapshotPositionDataset);
+  TrySetPar(SnapshotVelocityDataset);
+  TrySetPar(SnapshotMassDataset);
+  TrySetPar(SnapshotInternalEnergyDataset);
+  TrySetPar(SnapshotMassTableAttribute);
+  TrySetPar(SnapshotScaleFactor);
+  TrySetPar(SnapshotOmegaM0);
+  TrySetPar(SnapshotOmegaLambda0);
+  TrySetPar(SnapshotHubbleParam);
+  TrySetPar(SnapshotBoxSize);
+  TrySetPar(SnapshotLengthFactor);
+  TrySetPar(SnapshotLengthAExponent);
+  TrySetPar(SnapshotLengthHExponent);
+  TrySetPar(SnapshotVelocityFactor);
+  TrySetPar(SnapshotVelocityAExponent);
+  TrySetPar(SnapshotVelocityHExponent);
+  TrySetPar(SnapshotMassFactor);
+  TrySetPar(SnapshotMassAExponent);
+  TrySetPar(SnapshotMassHExponent);
+  TrySetPar(SnapshotInternalEnergyFactor);
+  TrySetPar(SnapshotInternalEnergyAExponent);
+  TrySetPar(SnapshotInternalEnergyHExponent);
   TrySetPar(RefineMostBoundParticle);
   TrySetPar(BoundFractionCenterRefinement);
   TrySetPar(MassInMsunh);
@@ -96,6 +120,27 @@ bool Parameter_t::TrySingleValueParameter(std::string ParameterName, std::string
 
 bool Parameter_t::TryMultipleValueParameter(std::string ParameterName, std::stringstream &ParameterValues)
 {
+  if (ParameterName == "SnapshotParticleTypes")
+  {
+    SnapshotParticleTypes.clear();
+    for (int i; ParameterValues >> i;)
+      SnapshotParticleTypes.push_back(i);
+    return true;
+  }
+  if (ParameterName == "SnapshotParticleGroups")
+  {
+    SnapshotParticleGroups.clear();
+    for (std::string s; ParameterValues >> s;)
+      SnapshotParticleGroups.push_back(s);
+    return true;
+  }
+  if (ParameterName == "SnapshotTypeIdOffsets")
+  {
+    SnapshotTypeIdOffsets.clear();
+    for (HBTInt i; ParameterValues >> i;)
+      SnapshotTypeIdOffsets.push_back(i);
+    return true;
+  }
   if (ParameterName == "GroupParticleIdDatasets" || ParameterName == "GroupIdDatasets")
   {
     auto &list = (ParameterName == "GroupParticleIdDatasets") ? GroupParticleIdDatasets : GroupIdDatasets;
@@ -314,7 +359,7 @@ void Parameter_t::CheckRequiredParameters()
     error_message << "SubhaloPath: Mandatory parameter not found." << std::endl;
     throw std::invalid_argument(error_message.str());
   }
-  if(!IsSet[3])
+  if (!IsSet[3] && SnapshotFormat != "generic_hdf5")
   {
     error_message << "SnapshotFileBase: Mandatory parameter not found." << std::endl;
     throw std::invalid_argument(error_message.str());
@@ -348,6 +393,57 @@ bool ContainsDuplicateValues(const std::vector<int> &InputVectorParameter)
 void Parameter_t::CheckValidityParameters()
 {
   std::stringstream error_message; /* In case we need to raise an error. */
+
+  if (SnapshotFormat == "generic_hdf5")
+  {
+    if (SnapshotFileNamePattern.empty())
+    {
+      error_message << "SnapshotFileNamePattern must be set for SnapshotFormat generic_hdf5 "
+                    << "(for example: SnapshotFileNamePattern snap_{snapshot:3}.hdf5)." << std::endl;
+      throw std::invalid_argument(error_message.str());
+    }
+    if (SnapshotParticleTypes.empty())
+    {
+      error_message << "SnapshotParticleTypes must list at least one particle type." << std::endl;
+      throw std::invalid_argument(error_message.str());
+    }
+    for (int t : SnapshotParticleTypes)
+      if (t < 0 || t >= TypeMax)
+      {
+        error_message << "SnapshotParticleTypes: type " << t << " is not between 0 and " << TypeMax - 1 << "." << std::endl;
+        throw std::invalid_argument(error_message.str());
+      }
+    if (ContainsDuplicateValues(SnapshotParticleTypes))
+    {
+      error_message << "SnapshotParticleTypes contains duplicate types." << std::endl;
+      throw std::invalid_argument(error_message.str());
+    }
+#ifdef DM_ONLY
+    if (SnapshotParticleTypes.size() != 1 || SnapshotParticleTypes[0] != TypeDM)
+    {
+      error_message << "This is a dark-matter-only build (HBT_DM_ONLY), so SnapshotParticleTypes must be 1." << std::endl;
+      throw std::invalid_argument(error_message.str());
+    }
+#endif
+    if (!SnapshotParticleGroups.empty() && SnapshotParticleGroups.size() != SnapshotParticleTypes.size())
+    {
+      error_message << "SnapshotParticleGroups needs one entry per SnapshotParticleTypes entry (got "
+                    << SnapshotParticleGroups.size() << " and " << SnapshotParticleTypes.size() << ")." << std::endl;
+      throw std::invalid_argument(error_message.str());
+    }
+    if (!SnapshotTypeIdOffsets.empty() && SnapshotTypeIdOffsets.size() != SnapshotParticleTypes.size())
+    {
+      error_message << "SnapshotTypeIdOffsets needs one entry per SnapshotParticleTypes entry (got "
+                    << SnapshotTypeIdOffsets.size() << " and " << SnapshotParticleTypes.size() << ")." << std::endl;
+      throw std::invalid_argument(error_message.str());
+    }
+    if (SnapshotLengthFactor <= 0 || SnapshotVelocityFactor <= 0 || SnapshotMassFactor <= 0 ||
+        SnapshotInternalEnergyFactor <= 0)
+    {
+      error_message << "Snapshot{Length,Velocity,Mass,InternalEnergy}Factor must be positive." << std::endl;
+      throw std::invalid_argument(error_message.str());
+    }
+  }
 
   if (GroupFileFormat == "membership_hdf5")
   {
@@ -598,6 +694,33 @@ void Parameter_t::BroadCast(MpiWorker_t &world, int root)
   world.SyncVectorString(GroupIdDatasets, root);
   _SyncVec(GroupNullIdAttribute, MPI_CHAR);
   _SyncAtom(GroupNullId, MPI_HBT_INT);
+  _SyncVec(SnapshotParticleTypes, MPI_INT);
+  world.SyncVectorString(SnapshotParticleGroups, root);
+  _SyncVec(SnapshotTypeIdOffsets, MPI_HBT_INT);
+  _SyncVec(SnapshotFileNamePattern, MPI_CHAR);
+  _SyncVec(SnapshotIdDataset, MPI_CHAR);
+  _SyncVec(SnapshotPositionDataset, MPI_CHAR);
+  _SyncVec(SnapshotVelocityDataset, MPI_CHAR);
+  _SyncVec(SnapshotMassDataset, MPI_CHAR);
+  _SyncVec(SnapshotInternalEnergyDataset, MPI_CHAR);
+  _SyncVec(SnapshotMassTableAttribute, MPI_CHAR);
+  _SyncVec(SnapshotScaleFactor, MPI_CHAR);
+  _SyncVec(SnapshotOmegaM0, MPI_CHAR);
+  _SyncVec(SnapshotOmegaLambda0, MPI_CHAR);
+  _SyncVec(SnapshotHubbleParam, MPI_CHAR);
+  _SyncVec(SnapshotBoxSize, MPI_CHAR);
+  _SyncAtom(SnapshotLengthFactor, MPI_DOUBLE);
+  _SyncAtom(SnapshotLengthAExponent, MPI_DOUBLE);
+  _SyncAtom(SnapshotLengthHExponent, MPI_DOUBLE);
+  _SyncAtom(SnapshotVelocityFactor, MPI_DOUBLE);
+  _SyncAtom(SnapshotVelocityAExponent, MPI_DOUBLE);
+  _SyncAtom(SnapshotVelocityHExponent, MPI_DOUBLE);
+  _SyncAtom(SnapshotMassFactor, MPI_DOUBLE);
+  _SyncAtom(SnapshotMassAExponent, MPI_DOUBLE);
+  _SyncAtom(SnapshotMassHExponent, MPI_DOUBLE);
+  _SyncAtom(SnapshotInternalEnergyFactor, MPI_DOUBLE);
+  _SyncAtom(SnapshotInternalEnergyAExponent, MPI_DOUBLE);
+  _SyncAtom(SnapshotInternalEnergyHExponent, MPI_DOUBLE);
 
   _SyncReal(MajorProgenitorMassRatio);
 #ifdef ALLOW_BINARY_SYSTEM
@@ -695,6 +818,63 @@ void Parameter_t::DumpParameters()
     for (auto &&i : SnapshotNameList)
       version_file << " " << i;
     version_file << std::endl;
+  }
+  if (SnapshotFormat == "generic_hdf5")
+  {
+    version_file << "SnapshotParticleTypes";
+    for (auto &&i : SnapshotParticleTypes)
+      version_file << " " << i;
+    version_file << std::endl;
+    if (SnapshotParticleGroups.size())
+    {
+      version_file << "SnapshotParticleGroups";
+      for (auto &&s : SnapshotParticleGroups)
+        version_file << " " << s;
+      version_file << std::endl;
+    }
+    if (SnapshotTypeIdOffsets.size())
+    {
+      version_file << "SnapshotTypeIdOffsets";
+      for (auto &&i : SnapshotTypeIdOffsets)
+        version_file << " " << i;
+      version_file << std::endl;
+    }
+    if (!SnapshotFileNamePattern.empty())
+      DumpPar(SnapshotFileNamePattern);
+    if (!SnapshotIdDataset.empty())
+      DumpPar(SnapshotIdDataset);
+    if (!SnapshotPositionDataset.empty())
+      DumpPar(SnapshotPositionDataset);
+    if (!SnapshotVelocityDataset.empty())
+      DumpPar(SnapshotVelocityDataset);
+    if (!SnapshotMassDataset.empty())
+      DumpPar(SnapshotMassDataset);
+    if (!SnapshotInternalEnergyDataset.empty())
+      DumpPar(SnapshotInternalEnergyDataset);
+    if (!SnapshotMassTableAttribute.empty())
+      DumpPar(SnapshotMassTableAttribute);
+    if (!SnapshotScaleFactor.empty())
+      DumpPar(SnapshotScaleFactor);
+    if (!SnapshotOmegaM0.empty())
+      DumpPar(SnapshotOmegaM0);
+    if (!SnapshotOmegaLambda0.empty())
+      DumpPar(SnapshotOmegaLambda0);
+    if (!SnapshotHubbleParam.empty())
+      DumpPar(SnapshotHubbleParam);
+    if (!SnapshotBoxSize.empty())
+      DumpPar(SnapshotBoxSize);
+    DumpPar(SnapshotLengthFactor);
+    DumpPar(SnapshotLengthAExponent);
+    DumpPar(SnapshotLengthHExponent);
+    DumpPar(SnapshotVelocityFactor);
+    DumpPar(SnapshotVelocityAExponent);
+    DumpPar(SnapshotVelocityHExponent);
+    DumpPar(SnapshotMassFactor);
+    DumpPar(SnapshotMassAExponent);
+    DumpPar(SnapshotMassHExponent);
+    DumpPar(SnapshotInternalEnergyFactor);
+    DumpPar(SnapshotInternalEnergyAExponent);
+    DumpPar(SnapshotInternalEnergyHExponent);
   }
   if (GroupFileFormat == "membership_hdf5")
   {

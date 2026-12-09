@@ -70,6 +70,7 @@ nav:
     - ./running/start.md
     - ./running/parameter_file.md
     - ./running/membership_groups.md
+    - ./running/generic_hdf5.md
     - ./running/diagnostics.md
   - Outputs:
       - ./outputs/format.md
