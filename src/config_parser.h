@@ -86,6 +86,24 @@ public:
   std::string GroupNullIdAttribute; /* "[object]@name" of the attribute holding the no-group value, or "none" */
   HBTInt GroupNullId;               /* no-group value used when the attribute is absent */
 
+  /* Options for SnapshotFormat generic_hdf5: particle data in HDF5 files of
+   * any layout. Each quantity converts to HBT units as
+   *   value = raw * Factor * a^AExponent * h^HExponent.
+   * Header values (scale factor, cosmology, h, box size) are either a number or
+   * an attribute "[object]@name" read from the first file. */
+  std::string SnapshotFileNamePattern; /* e.g. snapdir_{snapshot:3}/snap_{snapshot:3}.{file}.hdf5 */
+  std::vector<int> SnapshotParticleTypes;            /* HBT particle types to load */
+  std::vector<std::string> SnapshotParticleGroups;   /* HDF5 group of each type; default PartType<t> */
+  std::vector<HBTInt> SnapshotTypeIdOffsets;         /* added to the IDs of each type; default 0 */
+  std::string SnapshotIdDataset, SnapshotPositionDataset, SnapshotVelocityDataset, SnapshotMassDataset,
+    SnapshotInternalEnergyDataset; /* dataset names inside each group */
+  std::string SnapshotMassTableAttribute; /* per-type constant masses, used where the mass dataset is absent */
+  std::string SnapshotScaleFactor, SnapshotOmegaM0, SnapshotOmegaLambda0, SnapshotHubbleParam, SnapshotBoxSize;
+  double SnapshotLengthFactor, SnapshotLengthAExponent, SnapshotLengthHExponent;
+  double SnapshotVelocityFactor, SnapshotVelocityAExponent, SnapshotVelocityHExponent;
+  double SnapshotMassFactor, SnapshotMassAExponent, SnapshotMassHExponent;
+  double SnapshotInternalEnergyFactor, SnapshotInternalEnergyAExponent, SnapshotInternalEnergyHExponent;
+
   HBTInt MaxSampleSizeOfPotentialEstimate;
   bool RefineMostBoundParticle; // whether to further improve mostbound particle accuracy in case a
                                 // MaxSampleSizeOfPotentialEstimate is used. this introduces some overhead if true, but
@@ -156,6 +174,23 @@ public:
     GroupIdDatasets = std::vector<std::string>{"GroupIDs"};
     GroupNullIdAttribute = "NullGroupID";
     GroupNullId = -1;
+
+    SnapshotFileNamePattern = "";
+    SnapshotParticleTypes = std::vector<int>{1};
+    SnapshotIdDataset = "ParticleIDs";
+    SnapshotPositionDataset = "Coordinates";
+    SnapshotVelocityDataset = "Velocities";
+    SnapshotMassDataset = "Masses";
+    SnapshotInternalEnergyDataset = "InternalEnergy";
+    SnapshotMassTableAttribute = "";
+    SnapshotScaleFactor = "/Header@Time";
+    SnapshotOmegaM0 = "/Header@Omega0";
+    SnapshotOmegaLambda0 = "/Header@OmegaLambda";
+    SnapshotHubbleParam = "/Header@HubbleParam";
+    SnapshotBoxSize = "";
+    SnapshotLengthFactor = SnapshotVelocityFactor = SnapshotMassFactor = SnapshotInternalEnergyFactor = 1.0;
+    SnapshotLengthAExponent = SnapshotVelocityAExponent = SnapshotMassAExponent = SnapshotInternalEnergyAExponent = 0.0;
+    SnapshotLengthHExponent = SnapshotVelocityHExponent = SnapshotMassHExponent = SnapshotInternalEnergyHExponent = 0.0;
 
     /* Tracer-related parameters. If unset, only use collisionless particles (DM
      * + Stars) as tracer. Here we assume they correspond to particle types 1
