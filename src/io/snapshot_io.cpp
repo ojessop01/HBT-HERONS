@@ -14,6 +14,7 @@
 #include "./apostle_io/apostle_io.h"
 #include "./gadget_io/gadget_io.h"
 #include "./gadget_io/gadget4_io.h"
+#include "./generic_hdf5_io/generic_hdf5_io.h"
 #include "./swiftsim_io/swiftsim_io.h"
 
 void ParticleSnapshot_t::Load(MpiWorker_t &world, int snapshot_index)
@@ -44,6 +45,10 @@ void ParticleSnapshot_t::Load(MpiWorker_t &world, int snapshot_index)
   else if (HBTConfig.SnapshotFormat == "gadget4")
   {
     Gadget4Reader::Gadget4Reader_t().LoadSnapshot(world, SnapshotId, Particles, Cosmology);
+  }
+  else if (HBTConfig.SnapshotFormat == "generic_hdf5")
+  {
+    GenericHdf5IO::GenericHdf5Reader_t().LoadSnapshot(world, SnapshotId, Particles, Cosmology);
   }
   else if (HBTConfig.SnapshotFormat == "mysnapshot")
   {
