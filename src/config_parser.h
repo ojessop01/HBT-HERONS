@@ -76,6 +76,16 @@ public:
   HBTInt TreeMinNumOfCells;
   HBTInt ParticleNullGroupId;
 
+  /* Options for GroupFileFormat membership_hdf5: one HDF5 file (or a set of
+   * files) per snapshot listing, for every particle in a group, its ID and the ID
+   * of its group. Dataset and attribute names are configurable so files written
+   * by any FoF code can be read. */
+  std::string GroupFileNamePattern;                 /* e.g. fof_{snapshot:3}.hdf5, relative to HaloPath */
+  std::vector<std::string> GroupParticleIdDatasets; /* one entry per dataset pair, e.g. PartType1/ParticleIDs */
+  std::vector<std::string> GroupIdDatasets;         /* group ID datasets, same order as GroupParticleIdDatasets */
+  std::string GroupNullIdAttribute; /* "[object]@name" of the attribute holding the no-group value, or "none" */
+  HBTInt GroupNullId;               /* no-group value used when the attribute is absent */
+
   HBTInt MaxSampleSizeOfPotentialEstimate;
   bool RefineMostBoundParticle; // whether to further improve mostbound particle accuracy in case a
                                 // MaxSampleSizeOfPotentialEstimate is used. this introduces some overhead if true, but
@@ -140,6 +150,12 @@ public:
     MaxPhysicalSofteningHalo = -1; // Indicates no max. physical softening is used.
 
     ParticleNullGroupId = -1; /* Value of FoF group corresponding to no FoF */
+
+    GroupFileNamePattern = "";
+    GroupParticleIdDatasets = std::vector<std::string>{"ParticleIDs"};
+    GroupIdDatasets = std::vector<std::string>{"GroupIDs"};
+    GroupNullIdAttribute = "NullGroupID";
+    GroupNullId = -1;
 
     /* Tracer-related parameters. If unset, only use collisionless particles (DM
      * + Stars) as tracer. Here we assume they correspond to particle types 1

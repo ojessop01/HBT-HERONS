@@ -16,6 +16,7 @@
 #include "./apostle_io/apostle_io.h"
 #include "./gadget_io/gadget_group_io.h"
 #include "./gadget_io/gadget4_io.h"
+#include "./membership_io/membership_io.h"
 #include "./swiftsim_io/swiftsim_io.h"
 
 void HaloSnapshot_t::Load(MpiWorker_t &world, const ParticleSnapshot_t &partsnap)
@@ -36,6 +37,8 @@ void HaloSnapshot_t::Load(MpiWorker_t &world, const ParticleSnapshot_t &partsnap
     ApostleReader_t().LoadGroups(world, SnapshotId, Halos);
   else if (IsSwiftSimGroup(GroupFileFormat))
     SwiftSimReader_t().LoadGroups(world, SnapshotId, Halos);
+  else if (MembershipIO::IsMembershipGroup(GroupFileFormat))
+    MembershipIO::MembershipReader_t().LoadGroups(world, partsnap, Halos);
   else if (GroupFileFormat == "my_group_format")
   {
     /* Insert your halo reader here. Input SnapshotId and create a filled halo
