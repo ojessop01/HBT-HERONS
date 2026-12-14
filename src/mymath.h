@@ -6,12 +6,7 @@
 #include <fstream>
 #include <iomanip>
 #include <algorithm>
-#ifdef _OPENMP
-#include <omp.h>
-#endif
-#if defined(_OPENMP) && defined(__GLIBCXX__)
-#include <parallel/algorithm>
-#endif
+#include "parallel_sort.h"
 #include <assert.h>
 #include <chrono>
 #include <cmath>
@@ -160,23 +155,6 @@ public:
 };
 
 extern Timer_t global_timer;
-
-/* Sorts with all OpenMP threads (libstdc++ parallel mode) when called outside
- * a parallel region, and serially otherwise or with other standard libraries. Like std::sort it is not stable,
- * so it is only used where equal elements are either absent (unique keys) or
- * put in a canonical order later. */
-template <class RandomIt, class Compare>
-void ParallelSort(RandomIt first, RandomIt last, Compare comp)
-{
-#if defined(_OPENMP) && defined(__GLIBCXX__)
-  if (!omp_in_parallel() && omp_get_max_threads() > 1)
-  {
-    __gnu_parallel::sort(first, last, comp);
-    return;
-  }
-#endif
-  std::sort(first, last, comp);
-}
 
 #define myfopen(filepointer, filename, filemode)                                                                       \
   if (!((filepointer) = fopen(filename, filemode)))                                                                    \
