@@ -27,7 +27,7 @@ void MappedIndexTable_t<Key_t, Index_t>::Fill(const KeyList_t<Key_t, Index_t> &K
     Map[i].Key = Keys.GetKey(i);
     Map[i].Index = Keys.GetIndex(i);
   }
-  sort(Map.begin(), Map.end(), CompPair<Key_t, Index_t>);
+  ParallelSort(Map.begin(), Map.end(), CompPair<Key_t, Index_t>);
   NumQueryCrit = n / log2(n);
 }
 template <class Key_t, class Index_t>

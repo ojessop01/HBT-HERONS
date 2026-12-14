@@ -94,5 +94,5 @@ void ParticleSnapshot_t::ExchangeParticles(MpiWorker_t &world)
 
   Particles.swap(ReceivedParticles);
 
-  sort(Particles.begin(), Particles.end(), CompParticleId);
+  ParallelSort(Particles.begin(), Particles.end(), CompParticleId);
 }
