@@ -3,128 +3,175 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <iterator>
+#include <cstdint>
 #include <memory>
-#include <utility>
+#include <type_traits>
 #include <vector>
 #ifdef _OPENMP
 #include <omp.h>
 #endif
 
-/* OpenMP merge sort.
+/* Sorts a vector by an integer key with an OpenMP radix sort.
  *
- * The range is cut into one block per thread and each block is sorted with
- * std::sort at the same time. Sorted runs are then merged in pairs, doubling
- * the run length each round, until one run is left. Every pairwise merge is
- * cut into pieces of equal output length using the merge path: for an output
- * position d, a binary search finds how many of the first d outputs come from
- * each of the two runs. So all threads take part in every round, including
- * the last one, which merges two halves of the whole range.
+ * Comparison sorts spend most of their time on mispredicted branches and on
+ * moving whole elements around many times. Here nothing is compared and each
+ * element is moved once:
  *
- * Needs a buffer as large as the range. Like std::sort it is not stable: the
- * order of equal elements depends on the number of threads. It runs serially
- * inside an active parallel region, without OpenMP, or for small ranges. */
+ *  1. A small (key, original index) record is made for every element.
+ *  2. The records are sorted with a least-significant-digit radix sort, 11
+ *     bits per pass. Only the bits in which the keys actually differ are
+ *     sorted, so particle IDs take 3 passes rather than 6.
+ *  3. The elements are gathered into their sorted order in a new vector,
+ *     which then replaces the old one.
+ *
+ * Every step is split over the OpenMP threads in contiguous blocks. The sort
+ * is stable, so the result is the same for any number of threads, also when
+ * keys repeat. Needs room for a second copy of the vector plus 32 bytes per
+ * element. Returns at once if the vector is already sorted. Runs on one
+ * thread inside an active parallel region or without
+ * OpenMP, and uses std::stable_sort for small vectors.
+ *
+ * GetKey(element) must return an integer type. If spare is given, its memory
+ * is used for the sorted copy and it holds the unsorted elements (or is
+ * untouched, if they were already sorted) on return; passing a vector that
+ * is about to be discarded avoids mapping new memory, which is slow when
+ * every MPI rank on a node does it at the same time. */
 namespace ParallelSortDetail
 {
-/* Number of elements of [a, a + na) among the first d outputs of merging it
- * with [b, b + nb), where equal elements from a come first. */
-template <class T, class Compare>
-std::size_t MergePathSplit(const T *a, std::size_t na, const T *b, std::size_t nb, std::size_t d, Compare comp)
+struct Record_t
 {
-  std::size_t lo = d > nb ? d - nb : 0;
-  std::size_t hi = d < na ? d : na;
-  while (lo < hi)
-  {
-    std::size_t mid = lo + (hi - lo) / 2;
-    /* Take a[mid] before b[d - mid - 1] unless b's element is strictly smaller. */
-    if (comp(b[d - mid - 1], a[mid]))
-      hi = mid;
-    else
-      lo = mid + 1;
-  }
-  return lo;
-}
-
-struct MergePiece_t
-{
-  std::size_t a_begin, a_end; // run A, as offsets into the range
-  std::size_t b_begin, b_end; // run B (empty for an unpaired run that is only copied)
-  std::size_t d_begin, d_end; // output positions within this merge, counted from a_begin
+  std::uint64_t key; // key minus the smallest key
+  std::uint64_t index;
 };
+const int DigitBits = 11;
+const std::size_t NumDigits = (std::size_t)1 << DigitBits;
 } // namespace ParallelSortDetail
 
-template <class RandomIt, class Compare>
-void ParallelSort(RandomIt first, RandomIt last, Compare comp)
+template <class T, class KeyFn>
+void ParallelSortByKey(std::vector<T> &elements, KeyFn GetKey, std::vector<T> *spare = nullptr)
 {
-  using T = typename std::iterator_traits<RandomIt>::value_type;
   using namespace ParallelSortDetail;
-  const std::size_t n = last - first;
+  const std::size_t n = elements.size();
+
+  const std::size_t MinRadixSize = 100000;
+  if (n < MinRadixSize)
+  {
+    std::stable_sort(elements.begin(), elements.end(),
+                     [&GetKey](const T &a, const T &b) { return GetKey(a) < GetKey(b); });
+    return;
+  }
 
   int nthreads = 1;
 #ifdef _OPENMP
   if (!omp_in_parallel())
     nthreads = omp_get_max_threads();
 #endif
-  const std::size_t MinParallelSize = 100000;
-  if (nthreads < 2 || n < MinParallelSize)
+
+  /* Thread t always handles elements [n t / nthreads, n (t + 1) / nthreads). */
+  auto BlockBegin = [n, nthreads](int t) {
+    return (n / nthreads) * t + std::min<std::size_t>(t, n % nthreads);
+  };
+
+  /* Smallest and largest key, and whether there is anything to do. */
+  std::int64_t key_min = (std::int64_t)GetKey(elements[0]), key_max = key_min;
+  std::size_t out_of_order = 0;
+#pragma omp parallel for num_threads(nthreads) schedule(static) reduction(min : key_min) reduction(max : key_max) reduction(+ : out_of_order)
+  for (std::size_t i = 0; i < n; i++)
   {
-    std::sort(first, last, comp);
+    const std::int64_t k = (std::int64_t)GetKey(elements[i]);
+    key_min = std::min(key_min, k);
+    key_max = std::max(key_max, k);
+    if (i > 0 && k < (std::int64_t)GetKey(elements[i - 1]))
+      out_of_order++;
+  }
+  if (out_of_order == 0)
     return;
+  const std::uint64_t key_range = (std::uint64_t)key_max - (std::uint64_t)key_min;
+  int num_passes = 0;
+  while (num_passes * DigitBits < 64 && (key_range >> (num_passes * DigitBits)) != 0)
+    num_passes++;
+
+  /* 1. Records. new[] leaves them uninitialised, so memory is written once. */
+  std::unique_ptr<Record_t[]> records(new Record_t[n]), scratch(new Record_t[n]);
+#pragma omp parallel for num_threads(nthreads) schedule(static)
+  for (std::size_t i = 0; i < n; i++)
+  {
+    records[i].key = (std::uint64_t)(std::int64_t)GetKey(elements[i]) - (std::uint64_t)key_min;
+    records[i].index = i;
   }
 
-  /* Sort one block per thread. */
-  const int nruns = nthreads;
-  std::vector<std::size_t> run_start(nruns + 1);
-  for (int i = 0; i <= nruns; i++)
-    run_start[i] = n * i / nruns;
-#pragma omp parallel for schedule(static, 1) num_threads(nthreads)
-  for (int i = 0; i < nruns; i++)
-    std::sort(first + run_start[i], first + run_start[i + 1], comp);
-
-  /* Merge runs in pairs until one is left, alternating between the range and
-   * the buffer. new T[] leaves trivially constructible members uninitialised,
-   * so the buffer costs no extra pass over memory. */
-  std::unique_ptr<T[]> buffer(new T[n]);
-  T *src = &*first, *dst = buffer.get();
-  const std::size_t piece_size = std::max<std::size_t>(n / (4 * (std::size_t)nthreads), 1);
-
-  while (run_start.size() > 2)
+  /* 2. Radix passes, from the least significant digit. cursor[t][d] is where
+   * thread t writes its next record with digit d: after all records with a
+   * smaller digit, and after those of earlier threads with the same digit.
+   * That keeps the order of records with equal digits, which makes each pass,
+   * and so the whole sort, stable. */
+  std::vector<std::vector<std::size_t>> cursor(nthreads, std::vector<std::size_t>(NumDigits));
+  Record_t *src = records.get(), *dst = scratch.get();
+  for (int pass = 0; pass < num_passes; pass++)
   {
-    /* Pieces of roughly equal output length for this round. */
-    std::vector<MergePiece_t> pieces;
-    std::vector<std::size_t> next_start;
-    for (std::size_t r = 0; r + 1 < run_start.size(); r += 2)
+    const int shift = pass * DigitBits;
+#pragma omp parallel num_threads(nthreads)
     {
-      const std::size_t a0 = run_start[r], a1 = run_start[r + 1];
-      const std::size_t b1 = (r + 2 < run_start.size()) ? run_start[r + 2] : a1;
-      const std::size_t len = b1 - a0;
-      next_start.push_back(a0);
-      for (std::size_t d = 0; d < len; d += piece_size)
-        pieces.push_back({a0, a1, a1, b1, d, std::min(d + piece_size, len)});
-    }
-    next_start.push_back(n);
+      int t = 0;
+#ifdef _OPENMP
+      t = omp_get_thread_num();
+#endif
+      const std::size_t begin = BlockBegin(t), end = BlockBegin(t + 1);
+      std::size_t *count = cursor[t].data();
+      std::fill(count, count + NumDigits, 0);
+      for (std::size_t i = begin; i < end; i++)
+        count[(src[i].key >> shift) & (NumDigits - 1)]++;
 
-#pragma omp parallel for schedule(dynamic, 1) num_threads(nthreads)
-    for (std::size_t p = 0; p < pieces.size(); p++)
-    {
-      const MergePiece_t &m = pieces[p];
-      const T *a = src + m.a_begin, *b = src + m.b_begin;
-      const std::size_t na = m.a_end - m.a_begin, nb = m.b_end - m.b_begin;
-      const std::size_t i0 = MergePathSplit(a, na, b, nb, m.d_begin, comp);
-      const std::size_t i1 = MergePathSplit(a, na, b, nb, m.d_end, comp);
-      std::merge(a + i0, a + i1, b + (m.d_begin - i0), b + (m.d_end - i1), dst + m.a_begin + m.d_begin, comp);
-    }
+#pragma omp barrier
+#pragma omp single
+      {
+        std::size_t running = 0;
+        for (std::size_t d = 0; d < NumDigits; d++)
+          for (int u = 0; u < nthreads; u++)
+          {
+            const std::size_t c = cursor[u][d];
+            cursor[u][d] = running;
+            running += c;
+          }
+      }
 
+      for (std::size_t i = begin; i < end; i++)
+        dst[count[(src[i].key >> shift) & (NumDigits - 1)]++] = src[i];
+    }
     std::swap(src, dst);
-    run_start.swap(next_start);
   }
 
-  /* An odd number of rounds leaves the result in the buffer. */
-  if (src != &*first)
+  /* 3. Gather the elements in sorted order. The sorted copy goes into the
+   * spare vector if the caller gave one, so that memory which is already
+   * mapped is reused. Otherwise, a vector of a trivially constructible type
+   * would be zeroed on one thread when created, so those go through a plain
+   * buffer and are copied back. */
+  if (spare != nullptr)
   {
-#pragma omp parallel for schedule(static) num_threads(nthreads)
+    spare->resize(n);
+    std::vector<T> &sorted = *spare;
+#pragma omp parallel for num_threads(nthreads) schedule(static)
     for (std::size_t i = 0; i < n; i++)
-      first[i] = src[i];
+      sorted[i] = elements[src[i].index];
+    elements.swap(sorted);
+  }
+  else if (std::is_trivially_default_constructible<T>::value)
+  {
+    std::unique_ptr<T[]> sorted(new T[n]);
+#pragma omp parallel for num_threads(nthreads) schedule(static)
+    for (std::size_t i = 0; i < n; i++)
+      sorted[i] = elements[src[i].index];
+#pragma omp parallel for num_threads(nthreads) schedule(static)
+    for (std::size_t i = 0; i < n; i++)
+      elements[i] = sorted[i];
+  }
+  else
+  {
+    std::vector<T> sorted(n);
+#pragma omp parallel for num_threads(nthreads) schedule(static)
+    for (std::size_t i = 0; i < n; i++)
+      sorted[i] = elements[src[i].index];
+    elements.swap(sorted);
   }
 }
 
