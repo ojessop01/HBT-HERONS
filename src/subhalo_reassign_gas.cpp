@@ -133,7 +133,11 @@ void SubhaloSnapshot_t::ReassignParticles(MpiWorker_t &world, HaloSnapshot_t &ha
           GeoTree_t tree;
           tree.Build(tracer_snap);
 
-          // For each non-tracer particle (bound or not), identify the nearest neighbour tracer type particles
+          // For each non-tracer particle (bound or not), identify the nearest neighbour tracer type particles.
+          // Nearby particles need similar search radii, so each search starts from half the radius that
+          // the previous one ended with rather than from 0.1 softening. The neighbours found do not depend
+          // on the starting radius, only the number of attempts does.
+          HBTReal search_radius = HBTConfig.SofteningHalo * 0.1;
           for(auto subid : subgroup)
             {
               for(HBTInt i=0; i<sublen[subid]; i+=1)
@@ -147,7 +151,10 @@ void SubhaloSnapshot_t::ReassignParticles(MpiWorker_t &world, HaloSnapshot_t &ha
                       // TODO: better initial search radius guess
                       //       could use size of the tree node containing the point?
                       //       not sure why we have to provide a guess at all!
-                      std::vector<HBTInt> neighbour_list = tree.NearestNeighbours(centre, nr_ngbs, HBTConfig.SofteningHalo*0.1);
+                      HBTReal final_radius;
+                      std::vector<HBTInt> neighbour_list = tree.NearestNeighbours(centre, nr_ngbs, search_radius, &final_radius);
+                      // Start the next search a bit smaller, so the radius can shrink again after a sparse region
+                      search_radius = std::max<HBTReal>(HBTConfig.SofteningHalo * 0.1, 0.5 * final_radius);
                       // Check if any of the neighbours are in the current subhalo
                       bool found = false;
                       for(auto ngb_idx : neighbour_list)

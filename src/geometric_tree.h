@@ -20,7 +20,8 @@ public:
   }
   void Search(const HBTxyz &searchcenter, HBTReal radius, ParticleCollector_t &collector);
   HBTInt NearestNeighbour(const HBTxyz &searchcenter, HBTReal rguess);
-  std::vector<HBTInt> NearestNeighbours(const HBTxyz &cen, HBTInt max_neighbours, HBTReal rguess);
+  std::vector<HBTInt> NearestNeighbours(const HBTxyz &cen, HBTInt max_neighbours, HBTReal rguess,
+                                        HBTReal *final_radius = nullptr);
   double SphDensity(const HBTxyz &cen, HBTReal &rguess);
   int GetNumNeighbourSPH()
   {
