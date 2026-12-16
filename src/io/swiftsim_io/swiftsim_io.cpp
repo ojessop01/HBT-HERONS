@@ -60,8 +60,10 @@ void create_SwiftSimHeader_MPI_type(MPI_Datatype &dtype)
 #undef RegisterAttr
   assert(i <= NumAttr);
 
-  MPI_Type_create_struct(i, blockcounts, offsets, oldtypes, &dtype);
-  MPI_Type_create_resized(dtype, (MPI_Aint)0, extent, &dtype);
+  MPI_Datatype tmp;
+  MPI_Type_create_struct(i, blockcounts, offsets, oldtypes, &tmp);
+  MPI_Type_create_resized(tmp, (MPI_Aint)0, extent, &dtype);
+  MPI_Type_free(&tmp);
   MPI_Type_commit(&dtype);
 #undef NumAttr
 }

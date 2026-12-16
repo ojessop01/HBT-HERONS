@@ -75,9 +75,10 @@ MPI_Datatype Gadget4Reader_t::GADGET4_HEADER_MPI_datatype()
 #undef RegisterAttr
   assert(i <= NumAttr);
 
-  MPI_Datatype MPI_GADGET4_HEADER;
-  MPI_Type_create_struct(i, blockcounts, offsets, oldtypes, &MPI_GADGET4_HEADER);
-  MPI_Type_create_resized(MPI_GADGET4_HEADER, (MPI_Aint)0, extent, &MPI_GADGET4_HEADER);
+  MPI_Datatype MPI_GADGET4_HEADER, tmp;
+  MPI_Type_create_struct(i, blockcounts, offsets, oldtypes, &tmp);
+  MPI_Type_create_resized(tmp, (MPI_Aint)0, extent, &MPI_GADGET4_HEADER);
+  MPI_Type_free(&tmp);
   MPI_Type_commit(&MPI_GADGET4_HEADER);
 #undef NumAttr
 
