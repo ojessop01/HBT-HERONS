@@ -377,10 +377,11 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
     hid_t H5T_ParticleInMem = H5Tcreate(H5T_COMPOUND, sizeof(Particle_t));
     hsize_t dim_xyz = 3;
     hid_t H5T_HBTxyz = H5Tarray_create2(H5T_HBTReal, 1, &dim_xyz);
+    hid_t H5T_HBTvel = H5Tarray_create2(H5T_HBTVelType, 1, &dim_xyz);
 #define InsertMember(x, t) H5Tinsert(H5T_ParticleInMem, #x, HOFFSET(Particle_t, x), t)
     InsertMember(ComovingPosition, H5T_HBTxyz);
-    InsertMember(PhysicalVelocity, H5T_HBTxyz);
-    InsertMember(Mass, H5T_HBTReal);
+    InsertMember(PhysicalVelocity, H5T_HBTvel);
+    InsertMember(Mass, H5T_HBTMassType);
 #ifndef DM_ONLY
 #ifdef HAS_THERMAL_ENERGY
     InsertMember(InternalEnergy, H5T_HBTReal);
@@ -389,6 +390,7 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
 #endif
 #undef InsertMember
     H5Tclose(H5T_HBTxyz);
+    H5Tclose(H5T_HBTvel);
     hid_t H5T_ParticleInDisk = H5Tcopy(H5T_ParticleInMem);
     H5Tpack(H5T_ParticleInDisk);
     hid_t H5T_ParticleArrInMem = H5Tvlen_create(H5T_ParticleInMem);

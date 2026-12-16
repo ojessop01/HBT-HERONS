@@ -11,6 +11,16 @@
 #else
 #define H5T_HBTReal H5T_NATIVE_FLOAT
 #endif
+#ifdef HBT_REAL4_VEL
+#define H5T_HBTVelType H5T_NATIVE_FLOAT
+#else
+#define H5T_HBTVelType H5T_HBTReal
+#endif
+#ifdef HBT_REAL4_MASS
+#define H5T_HBTMassType H5T_NATIVE_FLOAT
+#else
+#define H5T_HBTMassType H5T_HBTReal
+#endif
 #ifdef HBT_INT8
 #define H5T_HBTInt H5T_NATIVE_LONG
 #else
