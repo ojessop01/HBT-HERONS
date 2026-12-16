@@ -79,7 +79,23 @@ void swap_Nbyte(void *data2swap, size_t nel, size_t mbyte)
 /* Find an integer factor of N that is the largest subject to x<=N**(1./dim) */
 int LargestRootFactor(int N, int dim)
 {
-  int x = floor(pow(N, 1. / dim));
+  if (N <= 1 || dim <= 0)
+    return 1;
+  int x = static_cast<int>(floor(pow(N, 1. / dim)));
+  auto ipow_le = [](int base, int exp, int limit) {
+    long long res = 1;
+    for (int i = 0; i < exp; i++)
+    {
+      res *= base;
+      if (res > limit)
+        return false;
+    }
+    return true;
+  };
+  while (ipow_le(x + 1, dim, N))
+    x++;
+  while (x > 1 && !ipow_le(x, dim, N))
+    x--;
   for (; x > 0; x--)
     if (N % x == 0)
       break;
