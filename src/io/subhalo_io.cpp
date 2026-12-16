@@ -134,6 +134,7 @@ void SubhaloSnapshot_t::Load(MpiWorker_t &world, int snapshot_index, const SubRe
 
     ReadDataset(file, "NumberOfFiles", H5T_NATIVE_INT, &NumberOfFiles);
     ReadDataset(file, "NumberOfSubhalosInAllFiles", H5T_HBTInt, &TotNumberOfSubs);
+    H5Fclose(file);
   }
   MPI_Bcast(&NumberOfFiles, 1, MPI_INT, 0, world.Communicator);
 
@@ -258,7 +259,8 @@ void SubhaloSnapshot_t::ReadFile(int iFile, const SubReaderDepth_t depth)
       for (HBTInt i = 0; i < nsubhalos; i++)
       {
         NewSubhalos[i].NestedSubhalos.resize(vl[i].len);
-        memcpy(NewSubhalos[i].NestedSubhalos.data(), vl[i].p, sizeof(HBTInt) * vl[i].len);
+        if (vl[i].len > 0)
+          memcpy(NewSubhalos[i].NestedSubhalos.data(), vl[i].p, sizeof(HBTInt) * vl[i].len);
       }
       ReclaimVlenData(dset, H5T_HBTIntArr, vl.data());
       H5Dclose(dset);
@@ -377,10 +379,11 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
     hid_t H5T_ParticleInMem = H5Tcreate(H5T_COMPOUND, sizeof(Particle_t));
     hsize_t dim_xyz = 3;
     hid_t H5T_HBTxyz = H5Tarray_create2(H5T_HBTReal, 1, &dim_xyz);
+    hid_t H5T_HBTvel = H5Tarray_create2(H5T_HBTVelType, 1, &dim_xyz);
 #define InsertMember(x, t) H5Tinsert(H5T_ParticleInMem, #x, HOFFSET(Particle_t, x), t)
     InsertMember(ComovingPosition, H5T_HBTxyz);
-    InsertMember(PhysicalVelocity, H5T_HBTxyz);
-    InsertMember(Mass, H5T_HBTReal);
+    InsertMember(PhysicalVelocity, H5T_HBTvel);
+    InsertMember(Mass, H5T_HBTMassType);
 #ifndef DM_ONLY
 #ifdef HAS_THERMAL_ENERGY
     InsertMember(InternalEnergy, H5T_HBTReal);
@@ -388,6 +391,7 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
     InsertMember(Type, H5T_NATIVE_INT);
 #endif
 #undef InsertMember
+    H5Tclose(H5T_HBTvel);
     H5Tclose(H5T_HBTxyz);
     hid_t H5T_ParticleInDisk = H5Tcopy(H5T_ParticleInMem);
     H5Tpack(H5T_ParticleInDisk);
@@ -407,11 +411,12 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
     H5Tclose(H5T_ParticleInDisk);
   }
 
+  hid_t H5T_HBTIntArrInMem = H5Tvlen_create(H5T_HBTInt);
 #ifdef UNSIGNED_LONG_ID_OUTPUT
-  hid_t H5T_HBTIntArr = H5Tvlen_create(
+  hid_t H5T_HBTIntArrInDisk = H5Tvlen_create(
     H5T_NATIVE_ULONG); // this does not affect anything inside the code, but the presentation in the hdf file
 #else
-  hid_t H5T_HBTIntArr = H5Tvlen_create(H5T_HBTInt);
+  hid_t H5T_HBTIntArrInDisk = H5Tvlen_create(H5T_HBTInt);
 #endif
 
   for (HBTInt i = 0; i < vl.size(); i++)
@@ -419,7 +424,7 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
     vl[i].len = Subhalos[i].NestedSubhalos.size();
     vl[i].p = Subhalos[i].NestedSubhalos.data();
   }
-  writeHDFmatrix(file, vl.data(), "NestedSubhalos", ndim, dim_sub, H5T_HBTIntArr);
+  writeHDFmatrix(file, vl.data(), "NestedSubhalos", ndim, dim_sub, H5T_HBTIntArrInMem, H5T_HBTIntArrInDisk);
   H5LTset_attribute_string(file, "/NestedSubhalos", "Comment",
                            "List of the TrackIds of first-level sub-subhaloes within each subhalo.");
 
@@ -430,12 +435,13 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
     {
       vl[i].len = Subhalos[i].Nbound;
       vl[i].p = Subhalos[i].ParticleBindingEnergies.data();
-
-      /* Clear the vector to reduce memory footprint and because it will be overwritten anyway. */
-      Subhalos[i].ParticleBindingEnergies.clear();
     }
     writeHDFmatrix(file, vl.data(), "BindingEnergies", ndim, dim_sub, H5T_FloatArr);
     H5Tclose(H5T_FloatArr);
+
+    /* Free the vectors after writing to reduce memory footprint; they will be overwritten anyway. */
+    for (HBTInt i = 0; i < vl.size(); i++)
+      VectorFree(Subhalos[i].ParticleBindingEnergies);
   }
 
   if (HBTConfig.SaveBoundParticlePotentialEnergies)
@@ -445,12 +451,13 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
     {
       vl[i].len = Subhalos[i].Nbound;
       vl[i].p = Subhalos[i].ParticlePotentialEnergies.data();
-
-      /* Clear the vector to reduce memory footprint and because it will be overwritten anyway. */
-      Subhalos[i].ParticlePotentialEnergies.clear();
     }
     writeHDFmatrix(file, vl.data(), "PotentialEnergies", ndim, dim_sub, H5T_FloatArr);
     H5Tclose(H5T_FloatArr);
+
+    /* Free the vectors after writing to reduce memory footprint; they will be overwritten anyway. */
+    for (HBTInt i = 0; i < vl.size(); i++)
+      VectorFree(Subhalos[i].ParticlePotentialEnergies);
   }
 
   std::vector<HBTInt> IdBuffer;
@@ -469,7 +476,9 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
         IdBuffer.push_back(p.Id);
     }
   }
-  writeHDFmatrix(file, vl.data(), "SubhaloParticles", ndim, dim_sub, H5T_HBTIntArr);
+  writeHDFmatrix(file, vl.data(), "SubhaloParticles", ndim, dim_sub, H5T_HBTIntArrInMem, H5T_HBTIntArrInDisk);
+  H5Tclose(H5T_HBTIntArrInMem);
+  H5Tclose(H5T_HBTIntArrInDisk);
 
   writeHDFmatrix(file, Subhalos.data(), "Subhalos", ndim, dim_sub, H5T_SubhaloInMem, H5T_SubhaloInDisk);
 
@@ -488,11 +497,12 @@ void SubhaloSnapshot_t::WriteSourceSubfile(int iFile, int nfiles)
 
   writeHDFmatrix(file, &SnapshotId, "SnapshotId", ndim, dim_atom, H5T_NATIVE_INT);
 
+  hid_t H5T_HBTIntArrInMem = H5Tvlen_create(H5T_HBTInt);
 #ifdef UNSIGNED_LONG_ID_OUTPUT
-  hid_t H5T_HBTIntArr = H5Tvlen_create(
+  hid_t H5T_HBTIntArrInDisk = H5Tvlen_create(
     H5T_NATIVE_ULONG); // this does not affect anything inside the code, but the presentation in the hdf file
 #else
-  hid_t H5T_HBTIntArr = H5Tvlen_create(H5T_HBTInt);
+  hid_t H5T_HBTIntArrInDisk = H5Tvlen_create(H5T_HBTInt);
 #endif
 
   /* Create the particle vector arrays here, which is different to vl in the
@@ -515,8 +525,9 @@ void SubhaloSnapshot_t::WriteSourceSubfile(int iFile, int nfiles)
     }
   }
 
-  writeHDFmatrix(file, vl.data(), "SrchaloParticles", ndim, dim_sub, H5T_HBTIntArr);
+  writeHDFmatrix(file, vl.data(), "SrchaloParticles", ndim, dim_sub, H5T_HBTIntArrInMem, H5T_HBTIntArrInDisk);
 
   H5Fclose(file);
-  H5Tclose(H5T_HBTIntArr);
+  H5Tclose(H5T_HBTIntArrInMem);
+  H5Tclose(H5T_HBTIntArrInDisk);
 }

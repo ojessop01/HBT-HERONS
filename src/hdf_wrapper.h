@@ -11,6 +11,16 @@
 #else
 #define H5T_HBTReal H5T_NATIVE_FLOAT
 #endif
+#ifdef HBT_REAL4_VEL
+#define H5T_HBTVelType H5T_NATIVE_FLOAT
+#else
+#define H5T_HBTVelType H5T_HBTReal
+#endif
+#ifdef HBT_REAL4_MASS
+#define H5T_HBTMassType H5T_NATIVE_FLOAT
+#else
+#define H5T_HBTMassType H5T_HBTReal
+#endif
 #ifdef HBT_INT8
 #define H5T_HBTInt H5T_NATIVE_LONG
 #else
@@ -33,8 +43,8 @@ inline herr_t ReclaimVlenData(hid_t dset, hid_t dtype, void *buf)
   herr_t status;
   hid_t dspace = H5Dget_space(dset);
   status = H5Dvlen_reclaim(dtype, dspace, H5P_DEFAULT, buf);
-  status = H5Sclose(dspace);
-  return status;
+  herr_t close_status = H5Sclose(dspace);
+  return (status < 0) ? status : close_status;
 }
 
 inline herr_t ReadDataset(hid_t file, const char *name, hid_t dtype, void *buf)
@@ -47,7 +57,7 @@ inline herr_t ReadDataset(hid_t file, const char *name, hid_t dtype, void *buf)
   if (status < 0)
   {
     const int bufsize = 1024;
-    char grpname[bufsize], filename[bufsize];
+    char grpname[bufsize] = "", filename[bufsize] = "";
     H5Iget_name(file, grpname, bufsize);
     H5Fget_name(file, filename, bufsize);
 
@@ -77,7 +87,7 @@ inline herr_t ReadPartialDataset(hid_t file, const char *name, hid_t dtype, void
 
   /* Create memory dataspace same size as in the file, except that first dimension has count elements */
   dims[0] = count;
-  hsize_t mem_space_id = H5Screate_simple(rank, dims, NULL);
+  hid_t mem_space_id = H5Screate_simple(rank, dims, NULL);
 
   /* Select elements in the file to read */
   hsize_t start_arr[max_dims];
@@ -96,7 +106,7 @@ inline herr_t ReadPartialDataset(hid_t file, const char *name, hid_t dtype, void
   if (status < 0)
   {
     const int bufsize = 1024;
-    char grpname[bufsize], filename[bufsize];
+    char grpname[bufsize] = "", filename[bufsize] = "";
     H5Iget_name(file, grpname, bufsize);
     H5Fget_name(file, filename, bufsize);
 
@@ -117,12 +127,14 @@ inline herr_t ReadAttribute(hid_t loc_id, const char *obj_name, const char *attr
   herr_t status;
   hid_t attr = H5Aopen_by_name(loc_id, obj_name, attr_name, H5P_DEFAULT, H5P_DEFAULT);
   status = H5Aread(attr, dtype, buf);
-  status = H5Aclose(attr);
+  herr_t close_status = H5Aclose(attr);
+  if (status >= 0)
+    status = close_status;
 
   if (status < 0)
   {
     const int bufsize = 1024;
-    char grpname[bufsize], filename[bufsize];
+    char filename[bufsize] = "";
     H5Fget_name(loc_id, filename, bufsize);
 
     throw std::runtime_error("#### ERROR READING ATTRIBUTE " + std::string(obj_name) + "/" + std::string(attr_name) +
@@ -143,15 +155,12 @@ inline herr_t ReadAttribute(hid_t loc_id, const char *obj_name, const char *attr
 
   // Create memory buffer to read into and type to describe it
   const size_t maxlen = 1024;
-  char readbuf[maxlen];
+  char readbuf[maxlen] = "";
   hid_t mem_type = H5Tcreate(H5T_STRING, maxlen);
   H5Tset_strpad(mem_type, H5T_STR_NULLTERM);
 
   // Read the attribute
   status = H5Aread(attr, mem_type, readbuf);
-
-  // Assign value to the output string
-  buf = readbuf;
 
   H5Tclose(dtype);
   H5Tclose(mem_type);
@@ -161,12 +170,15 @@ inline herr_t ReadAttribute(hid_t loc_id, const char *obj_name, const char *attr
   if (status < 0)
   {
     const int bufsize = 1024;
-    char grpname[bufsize], filename[bufsize];
+    char filename[bufsize] = "";
     H5Fget_name(loc_id, filename, bufsize);
 
     throw std::runtime_error("#### ERROR READING ATTRIBUTE " + std::string(obj_name) + "/" + std::string(attr_name) +
                              " from " + std::string(filename) + ", error number " + std::to_string(status));
   }
+
+  // Assign value to the output string
+  buf = readbuf;
 
   return status;
 }
