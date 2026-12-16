@@ -11,17 +11,19 @@ def check_output(filename):
     with h5py.File(filename, "r") as infile:
         subhalo_nbound = infile["Subhalos"]["Nbound"][...]
         subhalo_mbound = infile["Subhalos"]["Mbound"][...]
-        subhalo_nboundtype = infile["Subhalos"]["NboundType"][...]        
+        has_nboundtype = "NboundType" in infile["Subhalos"]
+        subhalo_nboundtype = infile["Subhalos"]["NboundType"][...] if has_nboundtype else None
         subhalo_offset = infile["Subhalos"]["ParticleOffset"][...]
         particle_type = infile["Particles"]["Type"][...]
         particle_mass = infile["Particles"]["Masses"][...]
 
     for i in range(len(subhalo_nbound)):
 
-        # Check NboundType is consistent with individual particle types
-        ptypes = particle_type[subhalo_offset[i]:subhalo_offset[i]+subhalo_nbound[i]]
-        nr_part = np.bincount(ptypes, minlength=6)[:6]
-        assert np.all(nr_part == subhalo_nboundtype[i,...])
+        # Check NboundType is consistent with individual particle types (not present in DM_ONLY)
+        if has_nboundtype:
+            ptypes = particle_type[subhalo_offset[i]:subhalo_offset[i]+subhalo_nbound[i]]
+            nr_part = np.bincount(ptypes, minlength=6)[:6]
+            assert np.all(nr_part == subhalo_nboundtype[i,...])
 
         # Check Mbound is consistent with sum of particle masses
         if subhalo_nbound[i] > 0:
