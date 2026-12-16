@@ -22,7 +22,7 @@ int main(int argc, char *argv[])
   HBTConfig.BoxSize = 100.0;
   HBTConfig.BoxHalf = HBTConfig.BoxSize / 2.0;
   HBTConfig.PeriodicBoundaryOn = true;
-  HBTConfig.TracerParticleBitMask = (1 << 1) & (1 << 4);
+  HBTConfig.TracerParticleBitMask = (1 << 1) | (1 << 4);
 
   // Generate a fake subhalo for testing
   Subhalo_t sub;

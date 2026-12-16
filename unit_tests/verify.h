@@ -10,7 +10,10 @@ void verify_failed(const std::string &message, const std::string &filename, cons
   This is like assert() but is not disabled in Release mode.
 */
 #define verify(X)                                                                                                      \
-  if (!(X))                                                                                                            \
-  verify_failed(#X, __FILE__, __LINE__)
+  do                                                                                                                   \
+  {                                                                                                                    \
+    if (!(X))                                                                                                          \
+      verify_failed(#X, __FILE__, __LINE__);                                                                           \
+  } while (0)
 
 #endif

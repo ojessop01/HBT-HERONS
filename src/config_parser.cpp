@@ -38,7 +38,13 @@ bool Parameter_t::TrySingleValueParameter(std::string ParameterName, std::string
 #define TrySetPar(var)                                                                                                 \
   if (ParameterName == #var)                                                                                           \
   {                                                                                                                    \
-    ParameterValue >> var;                                                                                             \
+    ParameterValue >> std::ws;                                                                                         \
+    if (!ParameterValue.eof())                                                                                         \
+    {                                                                                                                  \
+      ParameterValue >> var;                                                                                           \
+      if (ParameterValue.fail())                                                                                       \
+        throw std::runtime_error("Could not read the value of configuration entry: " + ParameterName);                 \
+    }                                                                                                                  \
     return true; /* Signals to not continue looking for matching parameter names */                                    \
   }
 
@@ -83,8 +89,14 @@ bool Parameter_t::TrySingleValueParameter(std::string ParameterName, std::string
 
   if (ParameterName == "GroupParticleIdMask")
   {
-    ParameterValue >> std::hex >> GroupParticleIdMask >> std::dec;
-    std::cout << "GroupParticleIdMask = " << std::hex << GroupParticleIdMask << std::dec << std::endl;
+    ParameterValue >> std::ws;
+    if (!ParameterValue.eof())
+    {
+      ParameterValue >> std::hex >> GroupParticleIdMask >> std::dec;
+      if (ParameterValue.fail())
+        throw std::runtime_error("Could not read the value of configuration entry: " + ParameterName);
+      std::cout << "GroupParticleIdMask = " << std::hex << GroupParticleIdMask << std::dec << std::endl;
+    }
     return true;
   }
 
@@ -112,7 +124,8 @@ bool Parameter_t::TryMultipleValueParameter(std::string ParameterName, std::stri
      * tracer particle types*/
     TracerParticleBitMask = 0;
     for (int i : TracerParticleTypes)
-      TracerParticleBitMask += 1 << i;
+      if (i >= 0 && i < TypeMax)
+        TracerParticleBitMask |= 1 << i;
     return true;
   }
   if (ParameterName == "DoNotSubsampleParticleTypes")
@@ -144,7 +157,8 @@ bool Parameter_t::TryMultipleValueParameter(std::string ParameterName, std::stri
     }
 
     for (int i : DoNotSubsampleParticleTypes)
-      DoNotSubsampleParticleBitMask += 1 << i;
+      if (i >= 0 && i < TypeMax)
+        DoNotSubsampleParticleBitMask |= 1 << i;
     return true;
   }
   return false; // This signals to continue looking for valid parameter names
@@ -450,9 +464,17 @@ void Parameter_t::CheckValidityParameters()
 
   /* No negative values for SubCoreSizeFactor allowed and we cannot use more than
    * Nbound particles. */
-  if((SubCoreSizeFactor < 0.) | (SubCoreSizeFactor > 1.))
+  if((SubCoreSizeFactor < 0.) || (SubCoreSizeFactor > 1.))
   {
     error_message << "SubCoreSizeFactor: allowed values are only within [0, 1], with 0 disabling the core size scaling with Nbound." << std::endl;
+    throw std::invalid_argument(error_message.str());
+  }
+
+  /* Particle reassignment searches for NumNeighboursForReassignment neighbours. */
+  if (ReassignParticles && NumNeighboursForReassignment < 1)
+  {
+    error_message << "NumNeighboursForReassignment must be >= 1 when ReassignParticles is enabled, got "
+                  << NumNeighboursForReassignment << std::endl;
     throw std::invalid_argument(error_message.str());
   }
 
@@ -514,9 +536,19 @@ void ParseHBTParams(int argc, char **argv, Parameter_t &config, int &snapshot_st
     else
       snapshot_end = snapshot_start;
   }
-  std::cout << "Running " << argv[0] << " from SnapshotIndex (SnapshotId) " << snapshot_start \
-            << " (" << (HBTConfig.SnapshotIdList.size() ? HBTConfig.SnapshotIdList[snapshot_start] : snapshot_start) \
-            << ") to " << snapshot_end <<  " (" << (HBTConfig.SnapshotIdList.size() ? HBTConfig.SnapshotIdList[snapshot_end] : snapshot_end) \
+  if (snapshot_start < config.MinSnapshotIndex || snapshot_end > config.MaxSnapshotIndex ||
+      snapshot_start > snapshot_end || snapshot_start < 0)
+  {
+    std::stringstream error_message;
+    error_message << "Invalid snapshot index range [" << snapshot_start << ", " << snapshot_end
+                  << "] for configured bounds [" << config.MinSnapshotIndex << ", " << config.MaxSnapshotIndex << "]."
+                  << std::endl;
+    throw std::invalid_argument(error_message.str());
+  }
+  std::cout << "Running " << argv[0] << " from SnapshotIndex (SnapshotId) " << snapshot_start
+            << " (" << (config.SnapshotIdList.size() ? config.SnapshotIdList[snapshot_start] : snapshot_start)
+            << ") to " << snapshot_end << " ("
+            << (config.SnapshotIdList.size() ? config.SnapshotIdList[snapshot_end] : snapshot_end)
             << ") using configuration file " << argv[1] << std::endl;
 }
 
@@ -566,9 +598,6 @@ void Parameter_t::BroadCast(MpiWorker_t &world, int root)
   world.SyncVectorString(SnapshotNameList, root);
 
   _SyncReal(MajorProgenitorMassRatio);
-#ifdef ALLOW_BINARY_SYSTEM
-  _SyncReal(BinaryMassRatioLimit);
-#endif
   _SyncReal(BoundMassPrecision);
   _SyncReal(SourceSubRelaxFactor);
   _SyncReal(SubCoreSizeFactor);
@@ -591,6 +620,8 @@ void Parameter_t::BroadCast(MpiWorker_t &world, int root)
             MPI_HBT_INT); // Sync here for consistency, but uninitialised until read from snapshots.
 
   _SyncBool(GroupLoadedFullParticle);
+  _SyncVec(TracerParticleTypes, MPI_INT);
+  _SyncVec(DoNotSubsampleParticleTypes, MPI_INT);
   _SyncAtom(TracerParticleBitMask, MPI_INT);
   _SyncAtom(DoNotSubsampleParticleBitMask, MPI_INT);
   _SyncAtom(ParticlesSplit, MPI_INT);

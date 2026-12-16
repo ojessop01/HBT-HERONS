@@ -23,7 +23,7 @@ These parameters set the format of the simulation, how the output of the simulat
 | `SubhaloPath`                           | - | Base directory where the subhalo catalogues will be saved. |
 | `MinSnapshotIndex`                           | 0 | The minimum output number for the HBT-HERONS analysis. |
 | `MaxSnapshotIndex`                           | - | The maximum output number for the HBT-HERONS analysis. This does not equal the number of simulation outputs if only a subset of outputs is being analysed, as indicated by `SnapshotIdList`.  |
-| `SnapshotIdList`                           | - | Space-separated list indicating a subset of simulation outputs to analyse, if applicable. For example, if we only want to analyse every second snapshot of a ten snapshot run: 1 3 5 7 9. It needs one entry per snapshot index, i.e. at least `MaxSnapshotIndex` + 1 entries (`MaxSnapshotIndex` = 4 in the example). |
+| `SnapshotIdList`                           | - | Space-separated list indicating a subset of simulation outputs to analyse, if applicable. For example, if we only want to analyse every second snapshot of a ten snapshot run: 1 3 5 7 9. It needs one entry per snapshot index, i.e. exactly `MaxSnapshotIndex` + 1 entries (`MaxSnapshotIndex` = 4 in the example). |
 
 #### Snapshot name list
 
@@ -106,7 +106,7 @@ Various options that tell the code how to do the unbinding, the subhalo self-bou
 | `DoNotSubsampleParticleTypes`                  | 5 | Particle types that will never be subsampled, even if the subhalo is sufficiently large to trigger subsampling. Provide the value(s) as a space-separated list of particle type numbers|
 | `PotentialEstimateUpscaleMassesPerType`                  | 1 | Boolean controlling whether the mass upscale factor to ensure mass conservation during particle subsampling is the same for all particles types (0) or it is done on a per-particle-type basis (1). |
 | `RefineMostBoundParticle`                           | 1 | If the self-binding energy of the most bound subset of particles should be computed after unbinding the subhalo. This step is done to better identify the most bound particle if potential subsampling was enabled. |
-| `BoundFractionCenterRefinement`                     | 0.1 | Fraction of the most bound particles whose self-binding energies are computed to better estimate the most bound particle. The actual value is `max(MaxSampleSizeOfPotentialEstimate, BoundFractionCenterRefinement)` |
+| `BoundFractionCenterRefinement`                     | 0.1 | Fraction of the most bound particles whose self-binding energies are computed to better estimate the most bound particle. The actual value is `max(MaxSampleSizeOfPotentialEstimate, BoundFractionCenterRefinement * Nbound)` |
 
 ### Sinking
 

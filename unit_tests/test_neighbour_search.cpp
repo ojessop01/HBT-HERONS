@@ -73,7 +73,8 @@ public:
 HBTReal distance_squared(HBTxyz pos1, HBTxyz pos2) {
 
   if(HBTConfig.PeriodicBoundaryOn) {
-    return PeriodicDistance(pos1, pos2);
+    HBTReal d = PeriodicDistance(pos1, pos2);
+    return d * d;
   } else {
     return (pos1[0]-pos2[0])*(pos1[0]-pos2[0]) +
       (pos1[1]-pos2[1])*(pos1[1]-pos2[1]) +
@@ -93,7 +94,7 @@ void test_neighbour_search(HBTInt N, HBTInt Nsearch, HBTReal boxsize, bool perio
   // Box size and periodicity used by the tree are set in the HBTConfig object
   HBTConfig.BoxSize = boxsize;
   HBTConfig.BoxHalf = boxsize/2;
-  HBTConfig.PeriodicBoundaryOn = false;
+  HBTConfig.PeriodicBoundaryOn = periodic;
 
   // Build the octree
   GeoTree_t tree;
