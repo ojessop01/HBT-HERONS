@@ -42,7 +42,7 @@ def load_group_catalogues(catalogue_filenames):
     return group_ids, group_sizes
 
 
-def read_particle_groups(snapshot_path, particle_type):
+def read_particle_groups(snapshot_path, particle_type, snapshot_is_distributed=True):
     """
     Reads the assigned FoF IDs ids of particles of a given particle type.
 
@@ -52,15 +52,20 @@ def read_particle_groups(snapshot_path, particle_type):
         Path to the Swift particle snapshot.
     particle_type: int
         Particle type to read.
+    snapshot_is_distributed: bool
+        Whether multiple subfiles exist per snapshot.
 
     Returns
     -------
     particle_group_ids: np.ndarray
         Host FoF group ID for each particle of the requested type.
     """
-    file = phdf5.MultiFile(
-        snapshot_path, file_nr_attr=("Header", "NumFilesPerSnapshot"), comm=comm
-    )
+    if snapshot_is_distributed:
+        file = phdf5.MultiFile(
+            snapshot_path, file_nr_attr=("Header", "NumFilesPerSnapshot"), comm=comm
+        )
+    else:
+        file = phdf5.MultiFile([snapshot_path], comm=comm)
     particle_group_ids = file.read(f"PartType{particle_type}/FOFGroupIDs_old")
 
     return particle_group_ids
@@ -136,10 +141,20 @@ def remove_fof_groups(
     )
     if comm_rank == 0:
         with h5py.File(snap_filepath.format(file_nr=0), "r") as file:
-            nr_files = file["Header"].attrs["NumFilesPerSnapshot"][0]
+            if snapshot_is_distributed:
+                nr_files = int(file["Header"].attrs["NumFilesPerSnapshot"][0])
+            else:
+                nr_files = 1
+                if file["Header"].attrs.get("Virtual", [0])[0] == 1 and comm_size > 1:
+                    print("Can't read a virtual snapshot file with multiple ranks")
+                    comm.Abort()
+            particle_types = sorted(
+                int(k[len("PartType"):])
+                for k in file.keys()
+                if k.startswith("PartType") and "FOFGroupIDs" in file[k]
+            )
         output_dirname = os.path.dirname(output_filepath)
-        if not os.path.exists(output_dirname):
-            os.makedirs(output_dirname, exist_ok=True)
+        os.makedirs(output_dirname, exist_ok=True)
         if os.path.exists(output_filepath.format(file_nr=0)):
             print('Output file already exist')
             comm.Abort()
@@ -148,7 +163,10 @@ def remove_fof_groups(
             comm.Abort()
     else:
         nr_files = None
+        particle_types = None
     nr_files = comm.bcast(nr_files)
+    particle_types = comm.bcast(particle_types)
+    comm.barrier()
 
     # The FOF virtual files sometimes have NumFilesPerSnapshot != 1, so we
     # explicity create a list of the filenames to pass to MultiFile
@@ -258,7 +276,7 @@ def remove_fof_groups(
         first_file[comm_rank], first_file[comm_rank] + files_per_rank[comm_rank]
     ):
         with h5py.File(output_filepath.format(file_nr=i_file), "a") as file:
-            for particle_type in [0, 1, 4, 5]:
+            for particle_type in particle_types:
                 # Check we will not overwrite anything by accident
                 assert f"PartType{particle_type}/FOFGroupIDs_old" not in file
 
@@ -267,20 +285,25 @@ def remove_fof_groups(
     comm.barrier()
 
     # Load the fof group ids of each particle type.
-    file = phdf5.MultiFile(
-        output_filepath,
-        file_nr_attr=("Header", "NumFilesPerSnapshot"),
-        comm=comm,
-    )
+    if snapshot_is_distributed:
+        file = phdf5.MultiFile(
+            output_filepath,
+            file_nr_attr=("Header", "NumFilesPerSnapshot"),
+            comm=comm,
+        )
+    else:
+        file = phdf5.MultiFile([output_filepath], comm=comm)
     if comm_rank == 0:
         print(f"Reading snapshot catalogue for snapshot number {snap_nr}")
-    for particle_type in [0, 1, 4, 5]:
+    for particle_type in particle_types:
         if comm_rank == 0:
             print(f"Doing PartType{particle_type}")
 
         # Read memberships
         data = {}
-        data[f"FOFGroupIDs"] = read_particle_groups(output_filepath, particle_type)
+        data[f"FOFGroupIDs"] = read_particle_groups(
+            output_filepath, particle_type, snapshot_is_distributed=snapshot_is_distributed
+        )
         comm.barrier()
 
         # Find those we need to remove
@@ -312,7 +335,7 @@ def remove_fof_groups(
         first_file[comm_rank], first_file[comm_rank] + files_per_rank[comm_rank]
     ):
         with h5py.File(output_filepath.format(file_nr=i_file), "a") as file:
-            for particle_type in [0, 1, 4, 5]:
+            for particle_type in particle_types:
                 attributes = dict(
                     file[f"PartType{particle_type}/FOFGroupIDs_old"].attrs
                 )
