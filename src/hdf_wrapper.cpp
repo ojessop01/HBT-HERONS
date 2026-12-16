@@ -39,13 +39,17 @@ void writeStringAttribute(hid_t handle, const char *buf, const char *attr_name)
 
   status = H5Awrite(hdf5_attribute, atype, buf);
 
-  status = H5Aclose(hdf5_attribute);
-  status = H5Sclose(hdf5_dataspace);
+  herr_t close_attr = H5Aclose(hdf5_attribute);
+  herr_t close_space = H5Sclose(hdf5_dataspace);
+  if (status >= 0 && close_attr < 0)
+    status = close_attr;
+  if (status >= 0 && close_space < 0)
+    status = close_space;
 
   if (status < 0)
   {
     const int bufsize = 1024;
-    char grpname[bufsize], filename[bufsize];
+    char grpname[bufsize] = "", filename[bufsize] = "";
     H5Iget_name(handle, grpname, bufsize);
     H5Fget_name(handle, filename, bufsize);
     throw std::runtime_error("#### ERROR WRITING ATTRIBUTE " + std::string(grpname) + "/" + std::string(attr_name) +
