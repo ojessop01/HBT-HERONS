@@ -1078,7 +1078,10 @@ void SwiftSimReader_t::ReadParticleSplits(std::unordered_map<HBTInt, HBTInt> &Pa
   HBTInt NumberSplits = 0;
   ReadAttribute(file, "SplitInformation", "NumberSplits", H5T_HBTInt, &NumberSplits);
   if (NumberSplits == 0)
+  {
+    H5Fclose(file);
     return;
+  }
 
   /* Open the HDF5 group */
   std::stringstream grpname;
@@ -1096,6 +1099,7 @@ void SwiftSimReader_t::ReadParticleSplits(std::unordered_map<HBTInt, HBTInt> &Pa
   for (std::size_t i = 0; i < NumberSplits; ++i)
     ParticleSplitMap[SplitKeys[i]] = SplitValues[i];
 
-  /* Close the file */
+  /* Close the group and file */
+  H5Gclose(split_data);
   H5Fclose(file);
 }

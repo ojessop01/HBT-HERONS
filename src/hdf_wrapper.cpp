@@ -41,6 +41,7 @@ void writeStringAttribute(hid_t handle, const char *buf, const char *attr_name)
 
   status = H5Aclose(hdf5_attribute);
   status = H5Sclose(hdf5_dataspace);
+  H5Tclose(atype);
 
   if (status < 0)
   {
