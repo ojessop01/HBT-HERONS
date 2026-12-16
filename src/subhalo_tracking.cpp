@@ -320,7 +320,7 @@ HBTInt DecideLocalHostId(std::vector<HBTInt>::const_iterator particle_hosts)
 
   for (auto candidate : CandidateHosts)
   {
-    if (candidate.second > MaximumScore)
+    if (candidate.second > MaximumScore || (candidate.second == MaximumScore && candidate.first < HostId))
     {
       HostId = candidate.first;
       MaximumScore = candidate.second;
