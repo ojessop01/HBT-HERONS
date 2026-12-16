@@ -279,6 +279,8 @@ void Snapshot_t::SphericalOverdensitySize(float &Mvir, float &Rvir, HBTReal Viri
       return;
     }
   }
+  Mvir = 0.;
+  Rvir = 0.;
 }
 void Snapshot_t::SphericalOverdensitySize2(float &Mvir, float &Rvir, HBTReal VirialFactor,
                                            const std::vector<HBTReal> &RSorted, HBTReal ParticleMass) const
