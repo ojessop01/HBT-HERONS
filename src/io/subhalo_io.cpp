@@ -459,14 +459,13 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
     for (HBTInt i = 0; i < Subhalos.size(); i++)
       NumberOfParticles += Subhalos[i].Particles.size();
     IdBuffer.reserve(NumberOfParticles);
-    HBTInt offset = 0;
     for (HBTInt i = 0; i < Subhalos.size(); i++)
     {
-      vl[i].len = Subhalos[i].Nbound; // Save bound particles
-      vl[i].p = &IdBuffer[offset];
-      offset += Subhalos[i].Particles.size();
+      HBTInt start = IdBuffer.size();
       for (auto &&p : Subhalos[i].Particles)
         IdBuffer.push_back(p.Id);
+      vl[i].len = Subhalos[i].Nbound; // Save bound particles
+      vl[i].p = IdBuffer.data() + start;
     }
   }
   writeHDFmatrix(file, vl.data(), "SubhaloParticles", ndim, dim_sub, H5T_HBTIntArr);
@@ -504,14 +503,13 @@ void SubhaloSnapshot_t::WriteSourceSubfile(int iFile, int nfiles)
     for (HBTInt i = 0; i < Subhalos.size(); i++)
       NumberOfParticles += Subhalos[i].Particles.size();
     IdBuffer.reserve(NumberOfParticles);
-    HBTInt offset = 0;
     for (HBTInt i = 0; i < Subhalos.size(); i++)
     {
-      vl[i].len = Subhalos[i].Particles.size(); // Save all particles
-      vl[i].p = &IdBuffer[offset];
-      offset += Subhalos[i].Particles.size();
+      HBTInt start = IdBuffer.size();
       for (auto &&p : Subhalos[i].Particles)
         IdBuffer.push_back(p.Id);
+      vl[i].len = Subhalos[i].Particles.size(); // Save all particles
+      vl[i].p = IdBuffer.data() + start;
     }
   }
 

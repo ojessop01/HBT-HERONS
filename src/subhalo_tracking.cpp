@@ -72,7 +72,7 @@ void MemberShipTable_t::BindMemberLists()
   HBTInt offset = 0;
   for (HBTInt i = 0; i < Mem_SubGroups.size(); i++)
   {
-    Mem_SubGroups[i].Bind(Mem_SubGroups[i].size(), &(AllMembers[offset]));
+    Mem_SubGroups[i].Bind(Mem_SubGroups[i].size(), AllMembers.data() + offset);
     offset += Mem_SubGroups[i].size();
     Mem_SubGroups[i].ReBind(0);
   }
@@ -609,8 +609,9 @@ void FindOtherHosts(MpiWorker_t &world, int root, const HaloSnapshot_t &halo_sna
       Counts[rank] = SendSizes[rank].size();
     CompileOffsets(Counts, Disps);
   }
-  MPI_Scatterv(TmpHalos.data(), Counts.data(), Disps.data(), MPI_Subhalo_Shell_Type, &NewSubhalos[0], NumNewSubs,
-               MPI_Subhalo_Shell_Type, root, world.Communicator);
+  MPI_Scatterv(TmpHalos.data(), Counts.data(), Disps.data(), MPI_Subhalo_Shell_Type,
+               LocalSubhalos.data() + (LocalSubhalos.size() - NumNewSubs), NumNewSubs, MPI_Subhalo_Shell_Type, root,
+               world.Communicator);
 }
 
 void FindOtherHostsSafely(MpiWorker_t &world, int root, const HaloSnapshot_t &halo_snap,
