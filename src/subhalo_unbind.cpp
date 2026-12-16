@@ -299,20 +299,6 @@ public:
   {
     ResetMassUpscaleFactor(); /* To get true particle mass */
 
-    /* Compute the total mass of particles that are not subsampled, to subtract
-     * contribution from Mlast and hence get total true mass of subsampled
-     * particles. */
-    double Munsampled = 0;
-    if(Nunsample > 0)
-    {
-#pragma omp parallel for if (Nunsample > 100) reduction(+:Munsampled)
-      for (HBTInt i = 0; i < Nunsample; i++)
-        Munsampled += GetMass(i);
-    }
-
-    /* This is the mass value that we need to convert when doing subsampling. */
-    HBTReal MsubsampleTrue = Mlast - Munsampled;
-
     /* Total mass of the subsampled particle set. */
     double Msubsample = 0;
 #pragma omp parallel for if (MaxSampleSize > 100) reduction(+:Msubsample)
@@ -321,7 +307,18 @@ public:
       Msubsample += GetMass(i);
     }
 
-    return std::vector<HBTReal> (TypeMax, MsubsampleTrue / Msubsample);
+    /* Total mass of the remaining eligible particles not included in the subsample. */
+    double Mrest = 0;
+#pragma omp parallel for if ((Nlast - (Nunsample + MaxSampleSize)) > 100) reduction(+:Mrest)
+    for (HBTInt i = Nunsample + MaxSampleSize; i < Nlast; i++)
+    {
+      Mrest += GetMass(i);
+    }
+
+    double MsubsampleTrue = Msubsample + Mrest;
+    HBTReal factor = (Msubsample > 0.) ? static_cast<HBTReal>(MsubsampleTrue / Msubsample) : 1.;
+
+    return std::vector<HBTReal>(TypeMax, factor);
   }
 
 #ifndef DM_ONLY
