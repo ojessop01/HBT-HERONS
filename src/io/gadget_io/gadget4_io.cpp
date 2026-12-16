@@ -209,7 +209,7 @@ Gadget4Header_t Gadget4Reader_t::ReadHeader(int ifile)
   ReadAttribute(file, "Parameters", DM_comoving_softening_dataset.str().c_str(), H5T_NATIVE_DOUBLE, &HeaderThisFile.DM_comoving_softening);
 
   std::stringstream DM_max_softening_dataset;
-  DM_max_softening_dataset << "SofteningComovingClass" << DM_softening_class;
+  DM_max_softening_dataset << "SofteningMaxPhysClass" << DM_softening_class;
   ReadAttribute(file, "Parameters", DM_max_softening_dataset.str().c_str(), H5T_NATIVE_DOUBLE, &HeaderThisFile.DM_maximum_physical_softening);
 
   H5Fclose(file);
