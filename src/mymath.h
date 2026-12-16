@@ -219,7 +219,8 @@ inline HBTReal position_modulus(HBTReal x, HBTReal boxsize)
   if (x >= 0 && x < boxsize)
     return x;
   y = x / boxsize;
-  return (y - floor(y)) * boxsize;
+  HBTReal res = (y - floor(y)) * boxsize;
+  return res >= boxsize ? 0 : res;
 }
 inline HBTReal Distance2(const HBTReal x[3], const HBTReal y[3])
 {
