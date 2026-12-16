@@ -83,10 +83,15 @@ void ParticleSnapshot_t::AveragePosition(HBTxyz &CoM, const HBTInt Particles[], 
 
   for (j = 0; j < 3; j++)
   {
-    sx[j] /= msum;
+    if (msum > 0.)
+      sx[j] /= msum;
     if (HBTConfig.PeriodicBoundaryOn)
+    {
       sx[j] += origin[j];
-    CoM[j] = sx[j];
+      CoM[j] = position_modulus(sx[j], HBTConfig.BoxSize);
+    }
+    else
+      CoM[j] = sx[j];
   }
 }
 void ParticleSnapshot_t::AverageVelocity(HBTxyz &CoV, const HBTInt Particles[], HBTInt NumPart) const
@@ -115,7 +120,7 @@ void ParticleSnapshot_t::AverageVelocity(HBTxyz &CoV, const HBTInt Particles[], 
   }
 
   for (j = 0; j < 3; j++)
-    CoV[j] = sv[j] / msum;
+    CoV[j] = (msum > 0.) ? (sv[j] / msum) : 0.;
 }
 
 void Particle_t::create_MPI_type(MPI_Datatype &dtype)
@@ -193,10 +198,15 @@ double AveragePosition(HBTxyz &CoM, const Particle_t Particles[], HBTInt NumPart
 
   for (j = 0; j < 3; j++)
   {
-    sx[j] /= msum;
+    if (msum > 0.)
+      sx[j] /= msum;
     if (HBTConfig.PeriodicBoundaryOn)
+    {
       sx[j] += origin[j];
-    CoM[j] = sx[j];
+      CoM[j] = position_modulus(sx[j], HBTConfig.BoxSize);
+    }
+    else
+      CoM[j] = sx[j];
   }
   return msum;
 }
@@ -227,7 +237,7 @@ double AverageVelocity(HBTxyz &CoV, const Particle_t Particles[], HBTInt NumPart
   }
 
   for (j = 0; j < 3; j++)
-    CoV[j] = sv[j] / msum;
+    CoV[j] = (msum > 0.) ? (sv[j] / msum) : 0.;
 
   return msum;
 }
@@ -279,6 +289,8 @@ void Snapshot_t::SphericalOverdensitySize(float &Mvir, float &Rvir, HBTReal Viri
       return;
     }
   }
+  Mvir = 0.;
+  Rvir = 0.;
 }
 void Snapshot_t::SphericalOverdensitySize2(float &Mvir, float &Rvir, HBTReal VirialFactor,
                                            const std::vector<HBTReal> &RSorted, HBTReal ParticleMass) const
@@ -294,6 +306,13 @@ void Snapshot_t::SphericalOverdensitySize2(float &Mvir, float &Rvir, HBTReal Vir
   HBTReal tol = 1e-5;
   HBTInt i, ndiv, np = RSorted.size();
   HBTReal rvir, rdiv;
+
+  if (0 == np)
+  {
+    Mvir = 0.;
+    Rvir = 0.;
+    return;
+  }
 
   ndiv = np; // guess mass
   rdiv = RSorted[ndiv - 1];
@@ -348,5 +367,8 @@ void ParticleSnapshot_t::Clear()
 {
   ClearParticles();
   ClearParticleHash(); // even if you don't do this, the destructor will still clean up the memory.
+#ifndef DM_ONLY
+  ParticleSplitMap.clear();
+#endif
   NumberOfParticlesOnAllNodes = 0;
 }

@@ -93,6 +93,14 @@ HBTInt GeoTree_t::NearestNeighbour(const HBTxyz &cen, HBTReal rguess)
 
   } else {
 
+    // Ensure initial search radius is strictly positive so the loop makes progress
+    if (rguess <= 0)
+    {
+      rguess = Nodes[RootNodeId].way.len / pow(static_cast<double>(NumberOfParticles), 1.0 / 3.0);
+      if (rguess <= 0)
+        rguess = 1.0;
+    }
+
     // Search for the neighbours
     NearestNeighbourCollector_t collector;
     Search(cen, rguess, collector);
@@ -120,6 +128,14 @@ std::vector<HBTInt> GeoTree_t::NearestNeighbours(const HBTxyz &cen, HBTInt max_n
     }
   else
     {
+      // Ensure initial search radius is strictly positive so the loop makes progress
+      if (rguess <= 0)
+      {
+        rguess = Nodes[RootNodeId].way.len / pow(static_cast<double>(NumberOfParticles), 1.0 / 3.0);
+        if (rguess <= 0)
+          rguess = 1.0;
+      }
+
       // Search for the neighbours
       Search(cen, rguess, collector);
       while (collector.NumberFound() < nr_to_find)
@@ -144,6 +160,8 @@ std::vector<HBTInt> GeoTree_t::NearestNeighbours(const HBTxyz &cen, HBTInt max_n
 void GeoTree_t::Search(const HBTxyz &searchcenter, HBTReal radius, ParticleCollector_t &collector)
 { /*find a list of particles from the tree, located within radius around searchcenter,
    * and process the particles with collector */
+  if (NumberOfParticles == 0)
+    return;
   bool IsPeriodic = HBTConfig.PeriodicBoundaryOn;
   double x0 = searchcenter[0], y0 = searchcenter[1], z0 = searchcenter[2];
   double h2 = radius * radius;
@@ -216,6 +234,14 @@ void GeoTree_t::Search(const HBTxyz &searchcenter, HBTReal radius, ParticleColle
 
 double GeoTree_t::SphDensity(const HBTxyz &cen, HBTReal &hguess)
 {
+  if (NumberOfParticles < NumNeighbourSPH)
+    return 0.;
+  if (hguess <= 0)
+  {
+    hguess = Nodes[RootNodeId].way.len / pow(static_cast<double>(NumberOfParticles), 1.0 / 3.0);
+    if (hguess <= 0)
+      hguess = 1.0;
+  }
   LocatedParticleCollector_t collector(NumNeighbourSPH * 2);
   std::vector<LocatedParticle_t> &founds = collector.Founds;
   Search(cen, hguess, collector);

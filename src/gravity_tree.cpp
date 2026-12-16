@@ -17,9 +17,14 @@ inline void VectorAdd(double x[3], const T &y, double weight)
 
 inline void GravityTree_t::FillNodeCenter(HBTInt nodeid, const double center[3], double CoM[3], double mass)
 {
-  Nodes[nodeid].way.s[0] = CoM[0] / mass;
-  Nodes[nodeid].way.s[1] = CoM[1] / mass;
-  Nodes[nodeid].way.s[2] = CoM[2] / mass;
+  if (mass > 0.)
+  {
+    Nodes[nodeid].way.s[0] = CoM[0] / mass;
+    Nodes[nodeid].way.s[1] = CoM[1] / mass;
+    Nodes[nodeid].way.s[2] = CoM[2] / mass;
+  }
+  else
+    copyXYZ(Nodes[nodeid].way.s, center);
 }
 
 void GravityTree_t::ProcessNode(HBTInt nodeid, HBTInt nextid, int sonid, double &mass, double CoM[3], double len,
@@ -85,6 +90,9 @@ double GravityTree_t::EvaluatePotential(const HBTxyz &targetPos, const HBTReal t
  * if targetMass!=0, then the self-potential from targetMass is excluded.
  * do not set targetMass (i.e., keep to 0.) if target is outside the particlelist of tree*/
 {
+  if (NumberOfParticles == 0)
+    return 0.;
+
   bool IsPeriodic = HBTConfig.PeriodicBoundaryOn;
   OctTreeCell_t *nop = 0;
   HBTInt no;

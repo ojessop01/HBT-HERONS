@@ -320,7 +320,7 @@ HBTInt DecideLocalHostId(std::vector<HBTInt>::const_iterator particle_hosts)
 
   for (auto candidate : CandidateHosts)
   {
-    if (candidate.second > MaximumScore)
+    if (candidate.second > MaximumScore || (candidate.second == MaximumScore && candidate.first < HostId))
     {
       HostId = candidate.first;
       MaximumScore = candidate.second;
@@ -834,6 +834,8 @@ void SubhaloSnapshot_t::FeedCentrals(HaloSnapshot_t &halo_snap)
       central.HostHaloId = hostid;
       copyHBTxyz(central.ComovingAveragePosition, Host.ComovingAveragePosition);
       copyHBTxyz(central.PhysicalAverageVelocity, Host.PhysicalAverageVelocity);
+      copyHBTxyz(central.ComovingMostBoundPosition, Host.ComovingAveragePosition);
+      copyHBTxyz(central.PhysicalMostBoundVelocity, Host.PhysicalAverageVelocity);
       central.Particles.swap(Host.Particles);
       central.Nbound = central.Particles.size(); // init Nbound to source size.
       central.SnapshotOfBirth = SnapshotId;
@@ -1292,7 +1294,12 @@ public:
 
     /* We go deeper in the hierarchy. Use TrackHash to navigate the Subhalo array. */
     for (auto nestedid : subhalo.NestedSubhalos)
-      TotalSize += EstimateListSize(TrackHash.GetIndex(nestedid), Subhalos, TrackHash);
+    {
+      HBTInt child_index = TrackHash.GetIndex(nestedid);
+      if (child_index == SpecialConst::NullTrackId)
+        continue;
+      TotalSize += EstimateListSize(child_index, Subhalos, TrackHash);
+    }
 
     TotalSize += subhalo.Particles.size();
 
@@ -1364,7 +1371,12 @@ public:
 
     /* We go deeper in the hierarchy. Use TrackHash to navigate the Subhalo array. */
     for (auto nestedid : subhalo.NestedSubhalos)
-      MaskTopBottom(TrackHash.GetIndex(nestedid), Subhalos, TrackHash);
+    {
+      HBTInt child_index = TrackHash.GetIndex(nestedid);
+      if (child_index == SpecialConst::NullTrackId)
+        continue;
+      MaskTopBottom(child_index, Subhalos, TrackHash);
+    }
   }
 
   /* This routine masks particles by giving priority to subhaloes deeper
@@ -1375,7 +1387,12 @@ public:
 
     /* We go deeper in the hierarchy. Use TrackHash to navigate the Subhalo array. */
     for (auto nestedid : subhalo.NestedSubhalos)
-      MaskBottomTop(TrackHash.GetIndex(nestedid), Subhalos, TrackHash);
+    {
+      HBTInt child_index = TrackHash.GetIndex(nestedid);
+      if (child_index == SpecialConst::NullTrackId)
+        continue;
+      MaskBottomTop(child_index, Subhalos, TrackHash);
+    }
 
     /* Skip orphans */
     if (subhalo.Nbound <= 1)
@@ -1391,7 +1408,7 @@ public:
     /* At this point, we have navigated towards the bottom of the hierarchy.
      * Start masking bottom up. The iterators start after the last tracer we
      * shifted is. */
-    HBTInt tracer_counter = HBTConfig.MinNumTracerPartOfSub;
+    HBTInt tracer_counter = std::min<HBTInt>(HBTConfig.MinNumTracerPartOfSub, subhalo.Particles.size());
     HBTInt NboundChange = 0;
 
     auto it_begin = subhalo.Particles.begin() + tracer_counter, it_save = it_begin;
@@ -1529,9 +1546,10 @@ void SubhaloSnapshot_t::UpdateTracks(MpiWorker_t &world, const HaloSnapshot_t &h
 #endif
     Subhalos[i].CalculateShape();
 
-    for (int j = 0; j < 3; j++)
-      Subhalos[i].ComovingAveragePosition[j] =
-        position_modulus(Subhalos[i].ComovingAveragePosition[j], HBTConfig.BoxSize);
+    if (HBTConfig.PeriodicBoundaryOn)
+      for (int j = 0; j < 3; j++)
+        Subhalos[i].ComovingAveragePosition[j] =
+          position_modulus(Subhalos[i].ComovingAveragePosition[j], HBTConfig.BoxSize);
   }
 }
 

@@ -33,6 +33,7 @@ foreach(TEST_NAME
     test_neighbour_search
     test_multi_neighbour_search
     test_decide_host_id
+    test_subhalo_properties
   )
 
   add_executable(${TEST_NAME} ${TEST_NAME}.cpp $<TARGET_OBJECTS:hbtfuncs> $<TARGET_OBJECTS:testfuncs>)

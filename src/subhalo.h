@@ -135,6 +135,13 @@ public:
       ,
       NboundType{0}, MboundType{0.}
 #endif
+      ,
+      HostHaloId(SpecialConst::NullHaloId), RmaxComoving(0.), VmaxPhysical(0.), REncloseComoving(0.), RHalfComoving(0.),
+      BoundR200CritComoving(0.), BoundM200Crit(0.), SpecificSelfPotentialEnergy(0.), SpecificSelfKineticEnergy(0.),
+      SpecificAngularMomentum{0., 0., 0.}, InertialTensor{0.}, InertialTensorWeighted{0.},
+      ComovingAveragePosition{0., 0., 0.}, PhysicalAverageVelocity{0., 0., 0.},
+      ComovingMostBoundPosition{0., 0., 0.}, PhysicalMostBoundVelocity{0., 0., 0.},
+      NestedParentTrackId(SpecialConst::NullTrackId)
   {
     TrackId = SpecialConst::NullTrackId;
     SnapshotOfLastIsolation = SpecialConst::NullSnapshotId;
