@@ -430,12 +430,13 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
     {
       vl[i].len = Subhalos[i].Nbound;
       vl[i].p = Subhalos[i].ParticleBindingEnergies.data();
-
-      /* Clear the vector to reduce memory footprint and because it will be overwritten anyway. */
-      Subhalos[i].ParticleBindingEnergies.clear();
     }
     writeHDFmatrix(file, vl.data(), "BindingEnergies", ndim, dim_sub, H5T_FloatArr);
     H5Tclose(H5T_FloatArr);
+
+    /* Free the vectors after writing to reduce memory footprint; they will be overwritten anyway. */
+    for (HBTInt i = 0; i < vl.size(); i++)
+      VectorFree(Subhalos[i].ParticleBindingEnergies);
   }
 
   if (HBTConfig.SaveBoundParticlePotentialEnergies)
@@ -445,12 +446,13 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
     {
       vl[i].len = Subhalos[i].Nbound;
       vl[i].p = Subhalos[i].ParticlePotentialEnergies.data();
-
-      /* Clear the vector to reduce memory footprint and because it will be overwritten anyway. */
-      Subhalos[i].ParticlePotentialEnergies.clear();
     }
     writeHDFmatrix(file, vl.data(), "PotentialEnergies", ndim, dim_sub, H5T_FloatArr);
     H5Tclose(H5T_FloatArr);
+
+    /* Free the vectors after writing to reduce memory footprint; they will be overwritten anyway. */
+    for (HBTInt i = 0; i < vl.size(); i++)
+      VectorFree(Subhalos[i].ParticlePotentialEnergies);
   }
 
   std::vector<HBTInt> IdBuffer;
