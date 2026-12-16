@@ -20,7 +20,7 @@ HBTReal LinkedlistBase_t::Distance2(const HBTxyz &x, const HBTxyz &y)
 void LinkedlistBase_t::init(int ndiv, PositionData_t *data, HBTReal boxsize, bool periodic)
 { // initialize the variables, some book-keeping, and allocate memory
   NDiv = ndiv;
-  NDiv2 = NDiv * NDiv;
+  NDiv2 = static_cast<size_t>(NDiv) * NDiv;
   Particles = data;
   PositionData_t &particles = *Particles;
   HBTInt np = particles.size();
@@ -44,20 +44,31 @@ void LinkedlistBase_t::init(int ndiv, PositionData_t *data, HBTReal boxsize, boo
   }
   else
   {
-    for (i = 0; i < 3; i++)
-      for (j = 0; j < 2; j++)
-        Range[i][j] = particles[0][j];
-    for (i = 1; i < np; i++)
-      for (j = 0; j < 3; j++)
-      {
-        auto x = particles[i][j];
-        if (x < Range[j][0])
-          Range[j][0] = x;
-        else if (x > Range[j][1])
-          Range[j][1] = x;
-      }
+    if (np > 0)
+    {
+      for (i = 0; i < 3; i++)
+        Range[i][0] = Range[i][1] = particles[0][i];
+      for (i = 1; i < np; i++)
+        for (j = 0; j < 3; j++)
+        {
+          auto x = particles[i][j];
+          if (x < Range[j][0])
+            Range[j][0] = x;
+          else if (x > Range[j][1])
+            Range[j][1] = x;
+        }
+    }
+    else
+    {
+      for (i = 0; i < 3; i++)
+        Range[i][0] = Range[i][1] = 0.;
+    }
     for (j = 0; j < 3; j++)
+    {
       Step[j] = (Range[j][1] - Range[j][0]) / NDiv;
+      if (Step[j] == 0.)
+        Step[j] = 1.;
+    }
   }
 
   HOC.assign(NDiv2 * NDiv, -1);
@@ -108,6 +119,10 @@ void LinkedlistBase_t::SearchShell(HBTReal rmin, HBTReal rmax, const HBTxyz &sea
       subbox_grid[i][0] = FixGridId(subbox_grid[i][0]);
       subbox_grid[i][1] = FixGridId(subbox_grid[i][1]);
     }
+    else if (subbox_grid[i][1] - subbox_grid[i][0] >= NDiv)
+    {
+      subbox_grid[i][1] = subbox_grid[i][0] + NDiv - 1;
+    }
   }
   for (i = subbox_grid[0][0]; i < subbox_grid[0][1] + 1; i++)
     for (j = subbox_grid[1][0]; j < subbox_grid[1][1] + 1; j++)
@@ -139,6 +154,10 @@ void LinkedlistBase_t::SearchSphere(HBTReal radius, const HBTxyz &searchcenter, 
       subbox_grid[i][0] = FixGridId(subbox_grid[i][0]);
       subbox_grid[i][1] = FixGridId(subbox_grid[i][1]);
     }
+    else if (subbox_grid[i][1] - subbox_grid[i][0] >= NDiv)
+    {
+      subbox_grid[i][1] = subbox_grid[i][0] + NDiv - 1;
+    }
   }
   for (i = subbox_grid[0][0]; i < subbox_grid[0][1] + 1; i++)
     for (j = subbox_grid[1][0]; j < subbox_grid[1][1] + 1; j++)
@@ -150,24 +169,26 @@ void LinkedlistBase_t::SearchSphere(HBTReal radius, const HBTxyz &searchcenter, 
           HBTInt p = pid;
           pid = List[p];
 
+#define _NEAREST(x) (((x) > BoxHalf) ? ((x)-BoxSize) : (((x) < -BoxHalf) ? ((x) + BoxSize) : (x)))
           auto &pos = particles[p];
           HBTReal dx = pos[0] - x0;
           if (PeriodicBoundary)
-            dx = NEAREST(dx);
+            dx = _NEAREST(dx);
           if (dx > radius || dx < -radius)
             continue;
 
           HBTReal dy = pos[1] - y0;
           if (PeriodicBoundary)
-            dy = NEAREST(dy);
+            dy = _NEAREST(dy);
           if (dy > radius || dy < -radius)
             continue;
 
           HBTReal dz = pos[2] - z0;
           if (PeriodicBoundary)
-            dz = NEAREST(dz);
+            dz = _NEAREST(dz);
           if (dz > radius || dz < -radius)
             continue;
+#undef _NEAREST
 
           HBTReal r2 = dx * dx + dy * dy + dz * dz;
 
@@ -195,6 +216,10 @@ void LinkedlistBase_t::SearchCylinder(HBTReal radius_z, HBTReal radius_p, const 
       subbox_grid[i][0] = FixGridId(subbox_grid[i][0]);
       subbox_grid[i][1] = FixGridId(subbox_grid[i][1]);
     }
+    else if (subbox_grid[i][1] - subbox_grid[i][0] >= NDiv)
+    {
+      subbox_grid[i][1] = subbox_grid[i][0] + NDiv - 1;
+    }
   }
 
   for (i = subbox_grid[0][0]; i < subbox_grid[0][1] + 1; i++)
@@ -207,24 +232,26 @@ void LinkedlistBase_t::SearchCylinder(HBTReal radius_z, HBTReal radius_p, const 
           HBTInt p = pid;
           pid = List[p];
 
+#define _NEAREST(x) (((x) > BoxHalf) ? ((x)-BoxSize) : (((x) < -BoxHalf) ? ((x) + BoxSize) : (x)))
           auto &pos = particles[p];
           HBTReal dx = pos[0] - x0;
           if (PeriodicBoundary)
-            dx = NEAREST(dx);
+            dx = _NEAREST(dx);
           if (dx > radius_p || dx < -radius_p)
             continue;
 
           HBTReal dy = pos[1] - y0;
           if (PeriodicBoundary)
-            dy = NEAREST(dy);
+            dy = _NEAREST(dy);
           if (dy > radius_p || dy < -radius_p)
             continue;
 
           HBTReal dz = pos[2] - z0;
           if (PeriodicBoundary)
-            dz = NEAREST(dz);
+            dz = _NEAREST(dz);
           if (dz > radius_z || dz < -radius_z)
             continue;
+#undef _NEAREST
 
           HBTReal r2 = dx * dx + dy * dy;
 
@@ -257,6 +284,10 @@ HBTInt LinkedlistBase_t::TagFriendsOfFriends(HBTInt seed, HBTInt grpid, std::vec
       subbox_grid[i][0] = FixGridId(subbox_grid[i][0]);
       subbox_grid[i][1] = FixGridId(subbox_grid[i][1]);
     }
+    else if (subbox_grid[i][1] - subbox_grid[i][0] >= NDiv)
+    {
+      subbox_grid[i][1] = subbox_grid[i][0] + NDiv - 1;
+    }
   }
   for (i = subbox_grid[0][0]; i < subbox_grid[0][1] + 1; i++)
     for (j = subbox_grid[1][0]; j < subbox_grid[1][1] + 1; j++)
@@ -270,24 +301,26 @@ HBTInt LinkedlistBase_t::TagFriendsOfFriends(HBTInt seed, HBTInt grpid, std::vec
           if (group_tags[p] >= 0) // already tagged
             continue;
 
+#define _NEAREST(x) (((x) > BoxHalf) ? ((x)-BoxSize) : (((x) < -BoxHalf) ? ((x) + BoxSize) : (x)))
           auto &pos = particles[p];
           HBTReal dx = pos[0] - x0;
           if (PeriodicBoundary)
-            dx = NEAREST(dx);
+            dx = _NEAREST(dx);
           if (dx > LinkLength || dx < -LinkLength)
             continue;
 
           HBTReal dy = pos[1] - y0;
           if (PeriodicBoundary)
-            dy = NEAREST(dy);
+            dy = _NEAREST(dy);
           if (dy > LinkLength || dy < -LinkLength)
             continue;
 
           HBTReal dz = pos[2] - z0;
           if (PeriodicBoundary)
-            dz = NEAREST(dz);
+            dz = _NEAREST(dz);
           if (dz > LinkLength || dz < -LinkLength)
             continue;
+#undef _NEAREST
 
           HBTReal r2 = dx * dx + dy * dy + dz * dz;
 

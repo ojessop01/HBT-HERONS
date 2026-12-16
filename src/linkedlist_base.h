@@ -35,7 +35,8 @@ class LinkedlistBase_t
 /*the particle ids used and returned refer to the index of particles in the input position data*/
 {
 private:
-  int NDiv, NDiv2;
+  int NDiv;
+  size_t NDiv2;
   bool PeriodicBoundary;
   HBTReal BoxSize, BoxHalf;
   HBTReal Range[3][2];
@@ -111,7 +112,7 @@ inline int LinkedlistBase_t::FixGridId(int i)
 }
 inline HBTInt LinkedlistBase_t::Sub2Ind(int i, int j, int k)
 {
-  return i + j * NDiv + k * NDiv2;
+  return static_cast<HBTInt>(i) + static_cast<HBTInt>(j) * NDiv + static_cast<HBTInt>(k) * NDiv2;
 }
 inline HBTInt LinkedlistBase_t::GetHOC(int i, int j, int k)
 {

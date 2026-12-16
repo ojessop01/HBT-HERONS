@@ -68,6 +68,8 @@ inline bool CompIdAndOrder(const OrderedParticle_t &a, const OrderedParticle_t &
 
   if (a_type && b_type)
     return a.Order < b.Order;
+
+  return false;
 }
 
 template <class OrderedParticleList_T>
@@ -320,8 +322,9 @@ void ParticleSnapshot_t::ExchangeHalos(MpiWorker_t &world, std::vector<Halo_T> &
   HBTInt NumNewHalos = CompileOffsets(RecvHaloCounts, RecvHaloDisps);
   OutHalos.resize(OutHalos.size() + NumNewHalos);
   auto NewHalos = OutHalos.end() - NumNewHalos;
-  MPI_Alltoallv(InHalosSorted.data(), SendHaloCounts.data(), SendHaloDisps.data(), MPI_Halo_Shell_Type, &NewHalos[0],
-                RecvHaloCounts.data(), RecvHaloDisps.data(), MPI_Halo_Shell_Type, world.Communicator);
+  MPI_Alltoallv(InHalosSorted.data(), SendHaloCounts.data(), SendHaloDisps.data(), MPI_Halo_Shell_Type,
+                OutHalos.data() + (OutHalos.size() - NumNewHalos), RecvHaloCounts.data(), RecvHaloDisps.data(),
+                MPI_Halo_Shell_Type, world.Communicator);
   // resize receivehalos
   std::vector<HBTInt> OutHaloSizes(NumNewHalos);
   MPI_Alltoallv(InHaloSizes.data(), SendHaloCounts.data(), SendHaloDisps.data(), MPI_HBT_INT, OutHaloSizes.data(),

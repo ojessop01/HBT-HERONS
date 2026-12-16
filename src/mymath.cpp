@@ -27,13 +27,13 @@ int AssignCell(const HBTxyz &Pos, const HBTxyz &step, const std::vector<int> &di
 
 int count_pattern_files(char *filename_pattern)
 {
-  glob_t globbuf;
+  glob_t globbuf = {};
 
-  globbuf.gl_offs = 0;
-  glob(filename_pattern, GLOB_ERR, NULL, &globbuf);
+  int ret = glob(filename_pattern, GLOB_ERR, NULL, &globbuf);
+  int count = (ret == 0) ? static_cast<int>(globbuf.gl_pathc) : 0;
 
   globfree(&globbuf);
-  return globbuf.gl_pathc;
+  return count;
 }
 
 #define SWAP_2(x) ((((x) & 0xff) << 8) | ((unsigned short)(x) >> 8))
@@ -72,7 +72,7 @@ void swap_Nbyte(void *data2swap, size_t nel, size_t mbyte)
         data[j * mbyte + i] = old_data[mbyte - i - 1];
       }
     }
-    delete old_data;
+    delete[] old_data;
   }
 }
 

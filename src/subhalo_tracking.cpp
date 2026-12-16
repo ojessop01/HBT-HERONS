@@ -46,13 +46,16 @@ HBTReal Subhalo_t::KineticDistance(const Halo_t &halo, const Snapshot_t &epoch)
 
 void MemberShipTable_t::ResizeAllMembers(size_t n)
 {
+  std::vector<ptrdiff_t> offsets(Mem_SubGroups.size());
   auto olddata = AllMembers.data();
+  for (size_t i = 0; i < Mem_SubGroups.size(); i++)
+    offsets[i] = Mem_SubGroups[i].data() - olddata;
   AllMembers.resize(n);
-  size_t offset = AllMembers.data() - olddata;
-  if (offset)
+  auto newdata = AllMembers.data();
+  if (newdata != olddata)
   {
-    for (HBTInt i = 0; i < Mem_SubGroups.size(); i++)
-      Mem_SubGroups[i].Bind(Mem_SubGroups[i].data() + offset);
+    for (size_t i = 0; i < Mem_SubGroups.size(); i++)
+      Mem_SubGroups[i].Bind(newdata + offsets[i]);
   }
 }
 
@@ -72,7 +75,7 @@ void MemberShipTable_t::BindMemberLists()
   HBTInt offset = 0;
   for (HBTInt i = 0; i < Mem_SubGroups.size(); i++)
   {
-    Mem_SubGroups[i].Bind(Mem_SubGroups[i].size(), &(AllMembers[offset]));
+    Mem_SubGroups[i].Bind(Mem_SubGroups[i].size(), AllMembers.data() + offset);
     offset += Mem_SubGroups[i].size();
     Mem_SubGroups[i].ReBind(0);
   }
@@ -157,7 +160,8 @@ void MemberShipTable_t::SortSatellites(const SubhaloList_t &Subhalos)
 {
   CompareMass_t compare_mass(Subhalos);
   for (HBTInt i = 0; i < SubGroups.size(); i++)
-    std::sort(SubGroups[i].begin() + 1, SubGroups[i].end(), compare_mass);
+    if (SubGroups[i].size() > 1)
+      std::sort(SubGroups[i].begin() + 1, SubGroups[i].end(), compare_mass);
 }
 
 void MemberShipTable_t::AssignRanks(SubhaloList_t &Subhalos)
@@ -609,8 +613,9 @@ void FindOtherHosts(MpiWorker_t &world, int root, const HaloSnapshot_t &halo_sna
       Counts[rank] = SendSizes[rank].size();
     CompileOffsets(Counts, Disps);
   }
-  MPI_Scatterv(TmpHalos.data(), Counts.data(), Disps.data(), MPI_Subhalo_Shell_Type, &NewSubhalos[0], NumNewSubs,
-               MPI_Subhalo_Shell_Type, root, world.Communicator);
+  MPI_Scatterv(TmpHalos.data(), Counts.data(), Disps.data(), MPI_Subhalo_Shell_Type,
+               LocalSubhalos.data() + (LocalSubhalos.size() - NumNewSubs), NumNewSubs, MPI_Subhalo_Shell_Type, root,
+               world.Communicator);
 }
 
 void FindOtherHostsSafely(MpiWorker_t &world, int root, const HaloSnapshot_t &halo_snap,

@@ -13,22 +13,6 @@
 #include "snapshot.h"
 #include "sort_by_hash.h"
 
-inline int GetGrid(HBTReal x, HBTReal step, int dim)
-{
-  int i = floor(x / step);
-  if (i < 0)
-    i = 0;
-  if (i >= dim)
-    i = dim - 1;
-  return i;
-}
-inline int AssignCell(HBTxyz &Pos, const HBTReal step[3], const std::vector<int> &dims)
-{
-#define GRIDtoRank(g0, g1, g2) (((g0) * dims[1] + (g1)) * dims[2] + (g2))
-#define GID(i) GetGrid(Pos[i], step[i], dims[i])
-  return GRIDtoRank(GID(0), GID(1), GID(2));
-}
-
 std::vector<HBTInt> ParticleSnapshot_t::PartitionParticles(MpiWorker_t &world)
 {
   return sort_by_hash(Particles, world.size());

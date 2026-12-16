@@ -28,7 +28,7 @@ void MappedIndexTable_t<Key_t, Index_t>::Fill(const KeyList_t<Key_t, Index_t> &K
     Map[i].Index = Keys.GetIndex(i);
   }
   sort(Map.begin(), Map.end(), CompPair<Key_t, Index_t>);
-  NumQueryCrit = n / log2(n);
+  NumQueryCrit = (n > 1) ? static_cast<HBTInt>(n / log2(n)) : 0;
 }
 template <class Key_t, class Index_t>
 void MappedIndexTable_t<Key_t, Index_t>::Clear()
@@ -51,7 +51,7 @@ inline int CompKeyWithPair(const void *a, const void *b) // used to sort Id in a
 template <class Key_t, class Index_t>
 Index_t MappedIndexTable_t<Key_t, Index_t>::GetIndex(const Key_t key) const
 { // maybe implement the exception here? could be slow... test it first.
-  if (key < 0)
+  if (Map.empty() || key < 0)
     return BaseClass_t::NullIndex;
   Pair_t *p = (Pair_t *)bsearch(&key, Map.data(), Map.size(), sizeof(Pair_t), CompKeyWithPair<Key_t, Index_t>);
   if (NULL == p)
@@ -82,21 +82,12 @@ void FlatIndexTable_t<Key_t, Index_t>::Fill(const KeyList_t<Key_t, Index_t> &Key
   KeyMax = keymax;
   KeyMin = keymin;
   KeySpan = KeyMax - KeyMin + 1;
-  Index = new Index_t[KeySpan];
   Offset = KeyMin;
-  Index -= Offset; /*shift PIndex by KeyMin element so that it is accessed through PIndex[KeyMin~KeyMax],
-                     i.e.,its subscript ranges the same as particle ID range. PID_all[PIndex[Id]]=Id;*/
+  Index.assign(KeySpan, BaseClass_t::NullIndex);
 
-#pragma omp parallel
-  {
-#pragma omp for
-    for (Key_t i = KeyMin; i <= KeyMax; i++)
-      Index[i] = BaseClass_t::NullIndex; // initialize with -1, although not necessary
-/*====make ID index for query====*/
-#pragma omp for
-    for (Index_t i = 0; i < n; i++)
-      Index[Keys.GetKey(i)] = Keys.GetIndex(i);
-  }
+#pragma omp parallel for
+  for (Index_t i = 0; i < n; i++)
+    Index[Keys.GetKey(i) - Offset] = Keys.GetIndex(i);
 }
 template <class Key_t, class Index_t>
 void FlatIndexTable_t<Key_t, Index_t>::Clear()
@@ -104,8 +95,7 @@ void FlatIndexTable_t<Key_t, Index_t>::Clear()
   if (KeySpan)
   {
     KeySpan = 0;
-    Index += Offset;
-    delete[] Index;
+    std::vector<Index_t>().swap(Index);
   }
 }
 template <class Key_t, class Index_t>
@@ -113,5 +103,5 @@ Index_t FlatIndexTable_t<Key_t, Index_t>::GetIndex(const Key_t key) const
 {
   if (KeySpan == 0 || key < KeyMin || key > KeyMax)
     return BaseClass_t::NullIndex; // no match
-  return Index[key];
+  return Index[key - Offset];
 }

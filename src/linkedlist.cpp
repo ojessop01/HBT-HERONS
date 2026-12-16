@@ -116,7 +116,7 @@ void LinkedlistLinkGroup(HBTReal radius, const Snapshot_t &snapshot, std::vector
 
   std::cout << "Linking Groups...\n" << std::flush;
   HBTInt grpid = 0;
-  HBTInt printstep = snapshot.size() / 100, progress = printstep;
+  HBTInt printstep = std::max<HBTInt>(1, snapshot.size() / 100), progress = printstep;
   std::cout << "00%" << std::flush;
   for (HBTInt i = 0; i < snapshot.size(); i++)
   {

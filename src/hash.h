@@ -4,7 +4,9 @@
 #define HASH_HEADER_INCLUDED
 
 #include <exception>
+#include <sstream>
 #include <string>
+#include <vector>
 
 template <class Key_t, class Index_t>
 class KeyList_t
@@ -19,17 +21,18 @@ class InvalidPIdException_t : public std::exception
 {
 private:
   HBTInt PId;
+  std::string Msg;
 
 public:
-  InvalidPIdException_t(HBTInt pid)
-  {
-    PId = pid;
-  };
-  const char *what() const throw()
+  InvalidPIdException_t(HBTInt pid) : PId(pid)
   {
     std::stringstream msg;
     msg << "Invalid Particle Id " << PId << " for index lookup\n";
-    return msg.str().c_str();
+    Msg = msg.str();
+  };
+  const char *what() const throw()
+  {
+    return Msg.c_str();
   };
   virtual ~InvalidPIdException_t() throw(){};
 };
@@ -61,12 +64,12 @@ class FlatIndexTable_t : public IndexTable_t<Key_t, Index_t>
 {
 private:
   typedef IndexTable_t<Key_t, Index_t> BaseClass_t;
-  Index_t *Index;
-  Index_t Offset;
+  std::vector<Index_t> Index;
+  Key_t Offset;
   Key_t KeySpan, KeyMax, KeyMin;
 
 public:
-  FlatIndexTable_t() : Index(), Offset(0), KeySpan(0)
+  FlatIndexTable_t() : Index(), Offset(0), KeySpan(0), KeyMax(0), KeyMin(0)
   {
   }
   void Fill(const KeyList_t<Key_t, Index_t> &Keys, Index_t null_index = SpecialConst::NullParticleId);
