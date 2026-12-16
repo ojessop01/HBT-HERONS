@@ -454,10 +454,12 @@ HBTInt PrepareParticlesForSubsampling(std::vector<Particle_t> &Particles)
 }
 
 /* Counts how many bound particles are not eligible to be subsampled. */
-HBTInt CountUnsampledParticles(const std::vector<ParticleEnergy_t> &Elist, const std::vector<Particle_t> &Particles, const HBTInt &OldNsubsample)
+HBTInt CountUnsampledParticles(const std::vector<ParticleEnergy_t> &Elist, const std::vector<Particle_t> &Particles,
+                               const HBTInt &OldNsubsample, const HBTInt &Nbound)
 {
   HBTInt NewNunsample = 0;
-  for (HBTInt i = 0; i < OldNsubsample; i++)
+  HBTInt Limit = std::min(OldNsubsample, Nbound);
+  for (HBTInt i = 0; i < Limit; i++)
   {
     const auto &p = Particles[Elist[i].ParticleIndex];
 
@@ -636,7 +638,7 @@ void Subhalo_t::Unbind(const Snapshot_t &epoch)
      * they retain the values assigned before the first unbinding iteration. */
 #ifndef NO_STRIPPING
     Nbound = RemoveUnboundParticles(Elist, Nlast); // TODO: parallelize this.
-    Nunsample = CountUnsampledParticles(Elist, Particles, Nunsample);
+    Nunsample = CountUnsampledParticles(Elist, Particles, Nunsample, Nbound);
 #endif
 
     // Count the number of bound tracer particles
