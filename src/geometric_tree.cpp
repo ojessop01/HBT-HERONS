@@ -105,7 +105,8 @@ HBTInt GeoTree_t::NearestNeighbour(const HBTxyz &cen, HBTReal rguess)
   }
 }
 
-std::vector<HBTInt> GeoTree_t::NearestNeighbours(const HBTxyz &cen, HBTInt max_neighbours, HBTReal rguess)
+std::vector<HBTInt> GeoTree_t::NearestNeighbours(const HBTxyz &cen, HBTInt max_neighbours, HBTReal rguess,
+                                                 HBTReal *final_radius)
 // return the particle_index of (up to) max_neighbours nearest neighbours
 {
   // Determine how many neighbours we should find
@@ -129,6 +130,10 @@ std::vector<HBTInt> GeoTree_t::NearestNeighbours(const HBTxyz &cen, HBTInt max_n
           Search(cen, rguess, collector);
         }
     }
+
+  // Radius of the search that found enough neighbours
+  if (final_radius != nullptr)
+    *final_radius = rguess;
 
   // Make a vector of neighbour indexes
   std::vector<HBTInt> result;
