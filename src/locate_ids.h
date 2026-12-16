@@ -66,8 +66,7 @@ void LocateValuesById(const std::vector<HBTInt> &ids, const std::vector<value_t>
 #pragma omp parallel for
     for (HBTInt i = 0; i < ids.size(); i += 1)
     {
-      HBTInt hash = HashInteger(ids[i]);
-      int dest = (std::abs(hash) % comm_size);
+      int dest = RankFromIdHash(ids[i], comm_size);
 #pragma omp atomic
       sendcounts[dest] += 1;
     }
@@ -94,8 +93,7 @@ void LocateValuesById(const std::vector<HBTInt> &ids, const std::vector<value_t>
       std::vector<HBTInt> offset = senddispls;
       for (HBTInt i = 0; i < ids.size(); i += 1)
       {
-        HBTInt hash = HashInteger(ids[i]);
-        int dest = (std::abs(hash) % comm_size);
+        int dest = RankFromIdHash(ids[i], comm_size);
         ids_sendbuf[offset[dest]] = ids[i];
         offset[dest] += 1;
       }
@@ -112,8 +110,7 @@ void LocateValuesById(const std::vector<HBTInt> &ids, const std::vector<value_t>
       std::vector<HBTInt> offset = senddispls;
       for (HBTInt i = 0; i < ids.size(); i += 1)
       {
-        HBTInt hash = HashInteger(ids[i]);
-        int dest = (std::abs(hash) % comm_size);
+        int dest = RankFromIdHash(ids[i], comm_size);
         values_sendbuf[offset[dest]] = values[i];
         offset[dest] += 1;
       }
@@ -139,8 +136,7 @@ void LocateValuesById(const std::vector<HBTInt> &ids, const std::vector<value_t>
 #pragma omp parallel for
     for (HBTInt i = 0; i < ids_to_find.size(); i += 1)
     {
-      HBTInt hash = HashInteger(ids_to_find[i]);
-      int dest = (std::abs(hash) % comm_size);
+      int dest = RankFromIdHash(ids_to_find[i], comm_size);
 #pragma omp atomic
       imported_sendcounts[dest] += 1;
     }
@@ -164,8 +160,7 @@ void LocateValuesById(const std::vector<HBTInt> &ids, const std::vector<value_t>
       std::vector<HBTInt> offset = imported_senddispls;
       for (HBTInt i = 0; i < ids_to_find.size(); i += 1)
       {
-        HBTInt hash = HashInteger(ids_to_find[i]);
-        int dest = (std::abs(hash) % comm_size);
+        int dest = RankFromIdHash(ids_to_find[i], comm_size);
         ids_sendbuf[offset[dest]] = ids_to_find[i];
         offset[dest] += 1;
       }
@@ -320,8 +315,7 @@ void LocateValuesById(const std::vector<HBTInt> &ids, const std::vector<value_t>
     HBTInt next_value = 0;
     for (HBTInt i = 0; i < ids_to_find.size(); i += 1)
     {
-      HBTInt hash = HashInteger(ids_to_find[i]);
-      int dest = (std::abs(hash) % comm_size);
+      int dest = RankFromIdHash(ids_to_find[i], comm_size);
       count_found_ordered[i] = count_found[offset[dest]];
       for (HBTInt j = 0; j < count_found_ordered[i]; j += 1)
       {

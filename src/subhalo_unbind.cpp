@@ -936,11 +936,11 @@ void SubhaloSnapshot_t::PrintTimeImbalanceStatistics(MpiWorker_t &world, Timer_t
 {
   double LocalElapsedTime = Timer.GetSeconds();
   std::vector<double> AllElapsedTime(world.size(), 0);
-  MPI_Allgather(&LocalElapsedTime, 1, MPI_DOUBLE, AllElapsedTime.data(), 1, MPI_DOUBLE, MPI_COMM_WORLD);
+  MPI_Allgather(&LocalElapsedTime, 1, MPI_DOUBLE, AllElapsedTime.data(), 1, MPI_DOUBLE, world.Communicator);
 
   /* Compute average run time and maximum time across all ranks */
-  double AverageTime = 0, MaxTime=0;
-  for(auto &TimePerRank:AllElapsedTime)
+  double AverageTime = 0, MaxTime = 0;
+  for (auto &TimePerRank : AllElapsedTime)
   {
     AverageTime += TimePerRank;
     MaxTime = std::max(TimePerRank, MaxTime);
@@ -948,7 +948,11 @@ void SubhaloSnapshot_t::PrintTimeImbalanceStatistics(MpiWorker_t &world, Timer_t
   AverageTime /= world.size();
 
   if (world.rank() == 0)
-    std::cout << "Took " << MaxTime << " seconds. Maximum imbalance across ranks was " << MaxTime / AverageTime << "." << std::endl;
+  {
+    double imbalance = (AverageTime > 0.) ? (MaxTime / AverageTime) : 1.0;
+    std::cout << "Took " << MaxTime << " seconds. Maximum imbalance across ranks was " << imbalance << "."
+              << std::endl;
+  }
 }
 
 /* Print information about how many subhaloes have been sunk, disrupted, newly

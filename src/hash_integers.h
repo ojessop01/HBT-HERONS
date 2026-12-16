@@ -2,6 +2,7 @@
 #define HASH_INTEGERS_H
 
 #include <cstdint>
+#include <type_traits>
 
 /*
   Hash function for integer values.
@@ -34,7 +35,8 @@ inline HBTInt HashInteger(HBTInt x)
 */
 inline int RankFromIdHash(HBTInt Id, int comm_size)
 {
-  return std::abs(HashInteger(Id)) % comm_size;
+  typedef typename std::make_unsigned<HBTInt>::type UnsignedHBTInt;
+  return static_cast<int>(static_cast<UnsignedHBTInt>(HashInteger(Id)) % static_cast<UnsignedHBTInt>(comm_size));
 }
 
 #endif // HASH_INTEGERS_H

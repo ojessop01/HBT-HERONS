@@ -45,8 +45,8 @@ int Pairwise_Alltoallv(const void *sendbuf, const T *sendcounts, const T *sdispl
       while (sendcount > 0 || recvcount > 0)
       {
         size_t max_bytes = max_send_size;
-        size_t max_num_send = max_bytes / send_type_size;
-        size_t max_num_recv = max_bytes / recv_type_size;
+        size_t max_num_send = std::max<size_t>(1, max_bytes / send_type_size);
+        size_t max_num_recv = std::max<size_t>(1, max_bytes / recv_type_size);
         size_t num_send = sendcount <= max_num_send ? sendcount : max_num_send;
         size_t num_recv = recvcount <= max_num_recv ? recvcount : max_num_recv;
 

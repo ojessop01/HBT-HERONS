@@ -39,6 +39,15 @@ public:
     MPI_Comm_rank(NodeCommunicator, &NodeRank);
     MPI_Allreduce(&NodeSize, &MaxNodeSize, 1, MPI_INT, MPI_MAX, comm);
   }
+  MpiWorker_t(const MpiWorker_t &) = delete;
+  MpiWorker_t &operator=(const MpiWorker_t &) = delete;
+  ~MpiWorker_t()
+  {
+    int finalized = 0;
+    MPI_Finalized(&finalized);
+    if (!finalized && NodeCommunicator != MPI_COMM_NULL)
+      MPI_Comm_free(&NodeCommunicator);
+  }
   int size()
   {
     return NumberOfWorkers;
@@ -57,7 +66,7 @@ public:
   }
   int RankAdd(int diff)
   {
-    return (WorkerId + diff) % NumberOfWorkers;
+    return ((WorkerId + diff) % NumberOfWorkers + NumberOfWorkers) % NumberOfWorkers;
   }
   template <class T>
   void SyncContainer(T &x, MPI_Datatype dtype, int root_worker);
@@ -75,9 +84,9 @@ void MpiWorker_t::SyncContainer(T &x, MPI_Datatype dtype, int root_worker)
 
   if (root_worker == WorkerId)
   {
-    len = x.size();
-    if (len >= INT_MAX)
+    if (x.size() >= static_cast<size_t>(INT_MAX))
       throw std::runtime_error("Error: in SyncContainer(), sending more than INT_MAX elements with MPI causes overflow.\n");
+    len = static_cast<int>(x.size());
   }
   MPI_Bcast(&len, 1, MPI_INT, root_worker, Communicator);
 
@@ -141,8 +150,9 @@ void MyAllToAll(MpiWorker_t &world, std::vector<InParticleIterator_T> InParticle
   HBTInt Nloop = InParticleSum / chunksize;
   if ((InParticleSum % chunksize) != 0)
     Nloop += 1;
-  assert(Nloop * chunksize >= InParticleSum);
-  assert(Nloop * chunksize < InParticleSum + chunksize);
+  assert(static_cast<size_t>(Nloop) * static_cast<size_t>(chunksize) >= static_cast<size_t>(InParticleSum));
+  assert(static_cast<size_t>(Nloop) * static_cast<size_t>(chunksize) <
+         static_cast<size_t>(InParticleSum) + static_cast<size_t>(chunksize));
   MPI_Allreduce(MPI_IN_PLACE, &Nloop, 1, MPI_HBT_INT, MPI_MAX, world.Communicator);
   if (0 == Nloop)
     return;

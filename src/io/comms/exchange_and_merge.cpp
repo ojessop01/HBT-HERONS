@@ -18,12 +18,12 @@
 
 struct HaloFragment_t
 {
-  HBTInt HaloId;
-  HBTInt NumberParticles;
-  double TotalMass;
-  HBTxyz ComovingAveragePosition;
-  int OriginalOrder;
-  int TargetRank;
+  HBTInt HaloId = 0;
+  HBTInt NumberParticles = 0;
+  double TotalMass = 0.;
+  HBTxyz ComovingAveragePosition = {0., 0., 0.};
+  int OriginalOrder = 0;
+  int TargetRank = 0;
 };
 
 static void create_MPI_HaloFragment_t(MPI_Datatype &dtype)
@@ -135,7 +135,7 @@ static std::vector<HaloFragment_t> GetTotalHaloSizes(MpiWorker_t &world, const s
                    RecvHaloDisps (world.size());
   ComputeMPICounts(world, DisjointHaloFragments, SendHaloCounts, SendHaloDisps, RecvHaloCounts, RecvHaloDisps);
 
-  size_t TotalRecvCount = std::accumulate(RecvHaloCounts.begin(), RecvHaloCounts.end(), 0);
+  size_t TotalRecvCount = std::accumulate(RecvHaloCounts.begin(), RecvHaloCounts.end(), static_cast<size_t>(0));
   std::vector<HaloFragment_t> MergedHaloFragments(TotalRecvCount);
   MPI_Datatype MPI_HaloFragment_t;
   create_MPI_HaloFragment_t(MPI_HaloFragment_t);
@@ -189,7 +189,7 @@ static std::vector<HaloFragment_t> GetTotalHaloSizes(MpiWorker_t &world, const s
     MergedHaloFragments[out_i].TotalMass = acc.TotalMass;
     for (int j = 0; j < 3; j++)
     {
-      double com = acc.COM[j] / acc.TotalMass + acc.Origin[j];
+      double com = (acc.TotalMass > 0.) ? (acc.COM[j] / acc.TotalMass + acc.Origin[j]) : acc.Origin[j];
       if (HBTConfig.PeriodicBoundaryOn)
         com = position_modulus(com, HBTConfig.BoxSize);
       MergedHaloFragments[out_i].ComovingAveragePosition[j] = com;
@@ -217,18 +217,18 @@ static std::vector<IdRank_t> SpatialAssignmentWithRebalancing(MpiWorker_t &world
       throw std::runtime_error("Error: in SpatialAssignmentWithRebalancing(). The number of halos in a single rank "
                                "is larger than INT_MAX, causing MPI overflow. Please use more MPI ranks. Aborting.\n");
 
-  HBTInt NHalosTotal = GlobalNumHalos[0];
-  std::vector<int> vector_offset(world.size(), 0);
-  for(int i = 1; i < world.size(); i++)
-  {
-    vector_offset[i] = vector_offset[i-1] + GlobalNumHalos[i-1];
+  size_t NHalosTotal = 0;
+  for (int i = 0; i < world.size(); i++)
     NHalosTotal += GlobalNumHalos[i];
-  }
 
-  if (NHalosTotal > INT_MAX)
+  if (NHalosTotal > static_cast<size_t>(INT_MAX))
     throw std::runtime_error("Error: in SpatialAssignmentWithRebalancing(). The total number of halos across all "
                              "ranks is larger than INT_MAX. All halos are gathered onto rank 0 for load balancing, "
                              "so this would cause MPI overflow. Using more MPI ranks will not help. Aborting.\n");
+
+  std::vector<int> vector_offset(world.size(), 0);
+  for (int i = 1; i < world.size(); i++)
+    vector_offset[i] = vector_offset[i - 1] + static_cast<int>(GlobalNumHalos[i - 1]);
 
   std::vector<int> recv_counts(GlobalNumHalos.begin(), GlobalNumHalos.end());
   std::vector<int> recv_disps(vector_offset.begin(), vector_offset.end());
@@ -272,23 +272,25 @@ static std::vector<IdRank_t> SpatialAssignmentWithRebalancing(MpiWorker_t &world
      * 2*S < gap (= load[R_max] - load[R_min]), which ensures the move reduces the
      * max load without making R_min the new maximum. Stop when all ranks are within
      * the tolerance of the mean, or when no suitable FoF exists. */
-    HBTInt TotalParticles = 0;
+    size_t TotalParticles = 0;
     for (int r = 0; r < NumProc; r++)
       TotalParticles += ParticlesOnRank[r];
-    HBTInt MeanParticles = TotalParticles / NumProc;
+    double MeanParticles = static_cast<double>(TotalParticles) / NumProc;
     const double Tolerance = 0.05;
 
     {
       HBTInt InitialMax = *std::max_element(ParticlesOnRank.begin(), ParticlesOnRank.end());
       HBTInt InitialMin = *std::min_element(ParticlesOnRank.begin(), ParticlesOnRank.end());
+      double max_over_mean = (MeanParticles > 0.) ? (InitialMax / MeanParticles) : 0.;
+      double min_over_mean = (MeanParticles > 0.) ? (InitialMin / MeanParticles) : 0.;
+      double largest_over_mean = (MeanParticles > 0.) ? (LargestHaloParticles / MeanParticles) : 0.;
       std::cout << "      Starting greedy rebalancing of " << GlobalHaloSizes.size() << " FoFs across " << NumProc
-                << " ranks. Mean particles/rank = " << MeanParticles << ". Initial max/mean = "
-                << (double)InitialMax / MeanParticles << ", initial min/mean = " << (double)InitialMin / MeanParticles
-                << ". Largest single FoF has " << LargestHaloParticles << " particles ("
-                << (double)LargestHaloParticles / MeanParticles << "x mean)";
+                << " ranks. Mean particles/rank = " << MeanParticles << ". Initial max/mean = " << max_over_mean
+                << ", initial min/mean = " << min_over_mean << ". Largest single FoF has " << LargestHaloParticles
+                << " particles (" << largest_over_mean << "x mean)";
       if (LargestHaloParticles > MeanParticles)
         std::cout << ". Since a FoF cannot be split across ranks, this alone puts a hard floor of "
-                   << (double)LargestHaloParticles / MeanParticles << "x mean on the achievable max/mean.";
+                  << largest_over_mean << "x mean on the achievable max/mean.";
       std::cout << std::endl;
     }
 
@@ -351,9 +353,11 @@ static std::vector<IdRank_t> SpatialAssignmentWithRebalancing(MpiWorker_t &world
     {
       HBTInt FinalMax = *std::max_element(ParticlesOnRank.begin(), ParticlesOnRank.end());
       HBTInt FinalMin = *std::min_element(ParticlesOnRank.begin(), ParticlesOnRank.end());
+      double max_over_mean = (MeanParticles > 0.) ? (FinalMax / MeanParticles) : 0.;
+      double min_over_mean = (MeanParticles > 0.) ? (FinalMin / MeanParticles) : 0.;
       std::cout << "      Finished greedy rebalancing after " << NumberOfMoves << " moves (" << StopReason
-                << "). Final max/mean = " << (double)FinalMax / MeanParticles << ", final min/mean = "
-                << (double)FinalMin / MeanParticles << "." << std::endl;
+                << "). Final max/mean = " << max_over_mean << ", final min/mean = " << min_over_mean << "."
+                << std::endl;
     }
 
     /* Restore original order before scattering back. */
@@ -399,7 +403,7 @@ static std::vector<IdRank_t> CommunicateTaskAssignment(MpiWorker_t &world,
                    RecvHaloDisps (world.size());
   ComputeMPICounts(world, DisjointHaloFragments, SendHaloCounts, SendHaloDisps, RecvHaloCounts, RecvHaloDisps);
 
-  size_t TotalRecvCount = std::accumulate(RecvHaloCounts.begin(), RecvHaloCounts.end(), 0);
+  size_t TotalRecvCount = std::accumulate(RecvHaloCounts.begin(), RecvHaloCounts.end(), static_cast<size_t>(0));
   std::vector<HaloFragment_t> ProbingHaloFragments(TotalRecvCount);
   MPI_Datatype MPI_HaloFragment_t;
   create_MPI_HaloFragment_t(MPI_HaloFragment_t);
@@ -491,13 +495,12 @@ static void MergeHaloFragments(std::vector<Halo_t> &Halos)
 
   for (auto &h : Halos)
   {
-    h.AverageCoordinates();
-
-    /* Sort particles by ID to get reproducible Particle vectors regardless of
-     * the number of MPI ranks that we use. Important because Halos.Particles is
-     * swapped with the Subhalo_t.Particles vector, which will lead to unbinding
-     * differences if we do subsampling and change number of MPI ranks. */
+    /* Sort particles by ID before computing AverageCoordinates() so both the
+     * periodic reference particle (Particles[0]) and the resulting Particle
+     * vector are reproducible regardless of the number of MPI ranks used. */
     std::sort(h.Particles.begin(), h.Particles.end(), ParticleExchangeComp::CompParticleId);
+
+    h.AverageCoordinates();
   }
 }
 

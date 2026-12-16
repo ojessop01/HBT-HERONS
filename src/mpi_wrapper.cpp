@@ -21,14 +21,15 @@ void MpiWorker_t::SyncVectorBool(std::vector<bool> &x, int root)
 
 void MpiWorker_t::SyncVectorString(std::vector<std::string> &x, int root)
 {
-  std::string buffer;
+  std::vector<char> buffer;
 
   if (rank() == root)
   {
     std::ostringstream file;
     for (auto &s : x)
       file << s << '\n';
-    buffer = file.str();
+    std::string str = file.str();
+    buffer.assign(str.begin(), str.end());
   }
 
   SyncContainer(buffer, MPI_CHAR, root);
@@ -36,7 +37,7 @@ void MpiWorker_t::SyncVectorString(std::vector<std::string> &x, int root)
   if (rank() != root)
   {
     x.clear();
-    std::istringstream file(buffer);
+    std::istringstream file(std::string(buffer.begin(), buffer.end()));
     std::string s;
     while (getline(file, s))
       x.push_back(s);

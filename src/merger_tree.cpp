@@ -26,7 +26,7 @@ void MergerTreeInfo::StoreTracerIds(SubhaloList_t &subhalos, int nr_tracers)
   }
 }
 
-void MergerTreeInfo::FindDescendants(SubhaloList_t &Subhalos, MpiWorker_t world)
+void MergerTreeInfo::FindDescendants(SubhaloList_t &Subhalos, MpiWorker_t &world)
 {
 
   // Compute descendants for all subhalos in DescendantTracerIds and update

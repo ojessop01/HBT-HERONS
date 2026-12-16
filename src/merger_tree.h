@@ -18,7 +18,7 @@ private:
 public:
   void Clear();
   void StoreTracerIds(SubhaloList_t &Subhalos, int nr_tracers);
-  void FindDescendants(SubhaloList_t &Subhalos, MpiWorker_t world);
+  void FindDescendants(SubhaloList_t &Subhalos, MpiWorker_t &world);
 };
 
 #endif

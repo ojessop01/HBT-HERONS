@@ -431,7 +431,8 @@ void FindOtherHosts(MpiWorker_t &world, int root, const HaloSnapshot_t &halo_sna
   if (thisrank == root)
   {
     NumSubhalos = Subhalos.size();
-    if (NumSubhalos * HBTConfig.NumTracerHostFinding > INT_MAX)
+    if (static_cast<size_t>(NumSubhalos) * static_cast<size_t>(HBTConfig.NumTracerHostFinding) >
+        static_cast<size_t>(INT_MAX))
       throw std::runtime_error("Error: in FindOtherHosts(), sending more subhaloes than INT_MAX will cause MPI message to "
                                "overflow. Please try more MPI threads. aborting.\n");
   }
@@ -440,7 +441,8 @@ void FindOtherHosts(MpiWorker_t &world, int root, const HaloSnapshot_t &halo_sna
   /* Create vector to hold the IDs of particles to look out for. We assign a
    * conservative value of NumTracerHostFinding particles per subhalo, even
    * though we may have orphans in the mix (only require one entry) */
-  std::vector<HBTInt> TracerParticleIds(NumSubhalos * HBTConfig.NumTracerHostFinding);
+  const size_t NumTracersTotal = static_cast<size_t>(NumSubhalos) * static_cast<size_t>(HBTConfig.NumTracerHostFinding);
+  std::vector<HBTInt> TracerParticleIds(NumTracersTotal);
 
   /* Populate the vectors with the ParticleIDs of tracers belonging to the subhaloes
    * of the root task */
@@ -448,19 +450,19 @@ void FindOtherHosts(MpiWorker_t &world, int root, const HaloSnapshot_t &halo_sna
   {
 #pragma omp parallel for if (NumSubhalos > 20)
     for (HBTInt i = 0; i < NumSubhalos; i++)
-      GetTracerIds(TracerParticleIds.begin() + i * HBTConfig.NumTracerHostFinding, Subhalos[i]);
+      GetTracerIds(TracerParticleIds.begin() + static_cast<size_t>(i) * HBTConfig.NumTracerHostFinding, Subhalos[i]);
   }
 
   /* Tell other tasks which IDs to look out for. */
   MPI_Bcast(TracerParticleIds.data(), TracerParticleIds.size(), MPI_HBT_INT, root, world.Communicator);
 
   /* To find hosts in the current task  */
-  std::vector<IdRank_t> LocalHostRankPairs(NumSubhalos * HBTConfig.NumTracerHostFinding, IdRank_t{-2, thisrank});
+  std::vector<IdRank_t> LocalHostRankPairs(NumTracersTotal, IdRank_t{-2, thisrank});
 
 #pragma omp parallel for if (NumSubhalos > 20)
   for (HBTInt i = 0; i < NumSubhalos; i++)
   {
-    unsigned long long offset = HBTConfig.NumTracerHostFinding * i; // Start of subhalo
+    size_t offset = static_cast<size_t>(HBTConfig.NumTracerHostFinding) * i; // Start of subhalo
 
     /* Identify which FOFs those IDs are located in. */
     std::vector<HBTInt> TracerHosts(HBTConfig.NumTracerHostFinding);
@@ -472,7 +474,7 @@ void FindOtherHosts(MpiWorker_t &world, int root, const HaloSnapshot_t &halo_sna
   }
 
   /* Communicate to all tasks */
-  std::vector<IdRank_t> GlobalHostRankPairs(NumSubhalos * HBTConfig.NumTracerHostFinding);
+  std::vector<IdRank_t> GlobalHostRankPairs(NumTracersTotal);
   MPI_Allreduce(LocalHostRankPairs.data(), GlobalHostRankPairs.data(), LocalHostRankPairs.size(), MPI_HBTRankPair,
                 MPI_MAXLOC, world.Communicator);
 
@@ -481,7 +483,7 @@ void FindOtherHosts(MpiWorker_t &world, int root, const HaloSnapshot_t &halo_sna
 #pragma omp parallel for if (NumSubhalos > 20)
   for (HBTInt i = 0; i < NumSubhalos; i++)
   {
-    unsigned long long offset = HBTConfig.NumTracerHostFinding * i; // Start of subhalo
+    size_t offset = static_cast<size_t>(HBTConfig.NumTracerHostFinding) * i; // Start of subhalo
     GlobalHostIds[i] = DecideLocalHostId(GlobalHostRankPairs.cbegin() + offset);
   }
 
@@ -623,11 +625,12 @@ void FindOtherHostsSafely(MpiWorker_t &world, int root, const HaloSnapshot_t &ha
   VectorView_t<Subhalo_t> HaloChunk;
   if (world.rank() == root)
   {
-    HBTInt offset = 0, chunksize = 0;
+    HBTInt offset = 0;
+    size_t chunksize = 0;
     for (HBTInt i = 0; i < Subhalos.size(); i++)
     {
-      chunksize += Subhalos[i].Particles.size();
-      if (chunksize >= MaxChunkSize)
+      chunksize += std::max<size_t>(Subhalos[i].Particles.size(), static_cast<size_t>(HBTConfig.NumTracerHostFinding));
+      if (chunksize >= static_cast<size_t>(MaxChunkSize))
       { // send buffer
         HaloChunk.Bind(i - offset, &Subhalos[offset]);
         if (HaloChunk.size())
@@ -912,27 +915,28 @@ void SubhaloSnapshot_t::AssignNewTrackIds(MpiWorker_t &world, const HaloSnapshot
   for (HBTInt i = 0; i < MemberTable.NBirth; i++)
     LocalHostHaloIds[i] = halo_snap.Halos[Subhalos[NumSubOld + i].HostHaloId].HaloId;
 
-  /* Create a list of offsets for receiving data in the root rank */
-  HBTInt TotalNBirth = GlobalNBirthPerRank[0];
-  std::vector<int> vector_offset(world.size(), 0);
-  for(int i = 1; i < world.size(); i++)
-  {
-    vector_offset[i] = vector_offset[i-1] + GlobalNBirthPerRank[i-1];
-    TotalNBirth += GlobalNBirthPerRank[i];
-  }
-
   /* Add warnings because we can only pass INT as count and offset dtype to
    * MPI_Gatherv. If we have more new subhaloes than INT_MAX per rank or across
    * all ranks, an overflow will happen. */
   if (MemberTable.NBirth > INT_MAX)
     throw std::runtime_error("Error: in AssignNewTrackIds(). The number of new subhaloes in a single rank is larger than INT_MAX. "
                              "It will cause required MPI communications to overflow. Please try more MPI threads. Aborting.\n");
-  if (TotalNBirth > INT_MAX)
+
+  size_t TotalNBirth = 0;
+  for (int i = 0; i < world.size(); i++)
+    TotalNBirth += GlobalNBirthPerRank[i];
+
+  if (TotalNBirth > static_cast<size_t>(INT_MAX))
     throw std::runtime_error("Error: in AssignNewTrackIds(). The number of new subhaloes across all ranks is larger than INT_MAX. "
                              "It will cause required MPI communications to overflow. Please try more MPI threads. Aborting.\n");
   // NOTE: I suspect this will never trigger, since forming INT_MAX new subhaloes
   // in a single snapshot is extremely unlikely. IF it does happen, we can split
   // MPI communication into chunks to handle this.
+
+  /* Create a list of offsets for receiving data in the root rank */
+  std::vector<int> vector_offset(world.size(), 0);
+  for (int i = 1; i < world.size(); i++)
+    vector_offset[i] = vector_offset[i - 1] + static_cast<int>(GlobalNBirthPerRank[i - 1]);
 
   /* Convert count and displacement vectors into int. */
   std::vector<int> recv_counts(GlobalNBirthPerRank.begin(), GlobalNBirthPerRank.end());
