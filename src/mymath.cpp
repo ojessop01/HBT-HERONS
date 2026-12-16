@@ -128,10 +128,10 @@ void AssignTasks(HBTInt worker_id, HBTInt nworkers, HBTInt ntasks, HBTInt &task_
 
 size_t SkipFortranBlock(FILE *fp, bool NeedByteSwap)
 {
-  int blocksize, blocksize2;
+  uint32_t blocksize, blocksize2;
 #define ReadBlockSize(a) fread_swap(&a, sizeof(a), 1, fp, NeedByteSwap)
   ReadBlockSize(blocksize);
-  fseek(fp, blocksize, SEEK_CUR);
+  fseek(fp, static_cast<long>(blocksize), SEEK_CUR);
   ReadBlockSize(blocksize2);
   assert(blocksize == blocksize2);
   return blocksize;

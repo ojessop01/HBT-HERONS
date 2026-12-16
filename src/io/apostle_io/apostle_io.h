@@ -32,7 +32,6 @@ void create_ApostleHeader_MPI_type(MPI_Datatype &dtype);
 
 struct ParticleHost_t : public Particle_t
 {
-  HBTInt HostId;
 };
 
 class ApostleReader_t

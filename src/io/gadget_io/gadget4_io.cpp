@@ -4,6 +4,7 @@
 #include <string>
 #include <typeinfo>
 #include <assert.h>
+#include <climits>
 #include <cstdlib>
 #include <cstdio>
 #include <chrono>
@@ -124,16 +125,27 @@ std::string Gadget4Reader_t::GetSnapshotFileName(int ifile)
 
 std::string Gadget4Reader_t::GetGroupFileName(int ifile)
 {
-  std::string snap_idname = SnapshotName.substr(SnapshotName.size() - 3); // last 3 chars
+  std::string snap_idname;
+  if (HBTConfig.SnapshotNameList.empty())
+  {
+    std::stringstream id_formatter;
+    id_formatter << std::setw(3) << std::setfill('0') << SnapshotId;
+    snap_idname = id_formatter.str();
+  }
+  else
+  {
+    auto pos = SnapshotName.find_last_of('_');
+    snap_idname = (pos != std::string::npos) ? SnapshotName.substr(pos + 1) : SnapshotName;
+  }
   std::stringstream formatter;
 
   /* Halo catalogues have the same number of files as snapshots. Within each block
-  /* we try two possible combinations, since the name of the FoF catalogue
+   * we try two possible combinations, since the name of the FoF catalogue
    * depends on whether GADGET-4 only ran FoF or if it also did SUBFIND/SUBFIND-HBT. */
   if (HBTConfig.SnapshotDirBase.length() > 0)
   {
     /* If only FoF was run. */
-    formatter << HBTConfig.HaloPath << "groups_" << std::setw(3) << std::setfill('0') << SnapshotId << "/fof_tab_" << snap_idname << "." << ifile << ".hdf5";
+    formatter << HBTConfig.HaloPath << "/groups_" << std::setw(3) << std::setfill('0') << SnapshotId << "/fof_tab_" << snap_idname << "." << ifile << ".hdf5";
     bool is_valid_file = is_it_valid(formatter.str());
 
     if(is_valid_file)
@@ -142,7 +154,7 @@ std::string Gadget4Reader_t::GetGroupFileName(int ifile)
     std::stringstream().swap(formatter); // Empty stringstream
 
     /* Subfind or Subfind-HBT was also run. */
-    formatter << HBTConfig.HaloPath << "groups_" << std::setw(3) << std::setfill('0') << SnapshotId << "/fof_subhalo_tab_" << snap_idname << "." << ifile << ".hdf5";
+    formatter << HBTConfig.HaloPath << "/groups_" << std::setw(3) << std::setfill('0') << SnapshotId << "/fof_subhalo_tab_" << snap_idname << "." << ifile << ".hdf5";
   }
   else
   {
@@ -209,7 +221,7 @@ Gadget4Header_t Gadget4Reader_t::ReadHeader(int ifile)
   ReadAttribute(file, "Parameters", DM_comoving_softening_dataset.str().c_str(), H5T_NATIVE_DOUBLE, &HeaderThisFile.DM_comoving_softening);
 
   std::stringstream DM_max_softening_dataset;
-  DM_max_softening_dataset << "SofteningComovingClass" << DM_softening_class;
+  DM_max_softening_dataset << "SofteningMaxPhysClass" << DM_softening_class;
   ReadAttribute(file, "Parameters", DM_max_softening_dataset.str().c_str(), H5T_NATIVE_DOUBLE, &HeaderThisFile.DM_maximum_physical_softening);
 
   H5Fclose(file);
@@ -269,7 +281,7 @@ void Gadget4Reader_t::CompileSnapshotParticleOffsets(int NumberFiles)
     NumberParticlesPerTypePerFile[ifile] = NumberParticlesPerTypeThisFile;
 
     /* Store total number of particles in each file. */
-    NumberParticlesPerFile[ifile] = std::accumulate(NumberParticlesPerTypeThisFile.begin(), NumberParticlesPerTypeThisFile.end(), 0);
+    NumberParticlesPerFile[ifile] = std::accumulate(NumberParticlesPerTypeThisFile.begin(), NumberParticlesPerTypeThisFile.end(), HBTInt(0));
   }
 
   /* Now store the offsets. */
@@ -336,7 +348,7 @@ void Gadget4Reader_t::ReadSnapshot(int FirstFileIndex, int CurrentFileIndex, Par
   /* Load each particle type. */
   for (int PartType = 0; PartType < TypeMax; PartType++)
   {
-    int NumberParticlesThisTypeToRead = NumberParticlesPerTypePerFile[CurrentFileIndex][PartType];
+    HBTInt NumberParticlesThisTypeToRead = NumberParticlesPerTypePerFile[CurrentFileIndex][PartType];
 
     /* Nothing to read. */
     if (NumberParticlesThisTypeToRead == 0)
@@ -368,12 +380,12 @@ void Gadget4Reader_t::ReadSnapshot(int FirstFileIndex, int CurrentFileIndex, Par
       if (HBTConfig.PeriodicBoundaryOn)
       {
 #pragma omp parallel for
-        for (int i = 0; i < NumberParticlesThisTypeToRead; i++)
+        for (HBTInt i = 0; i < NumberParticlesThisTypeToRead; i++)
           for (int j = 0; j < 3; j++)
             x[i][j] = position_modulus(x[i][j], Header.BoxSize);
       }
 #pragma omp parallel for
-      for (int i = 0; i < NumberParticlesThisTypeToRead; i++)
+      for (HBTInt i = 0; i < NumberParticlesThisTypeToRead; i++)
         copyHBTxyz(ParticlesThisTypeToRead[i].ComovingPosition, x[i]);
     }
 
@@ -387,7 +399,7 @@ void Gadget4Reader_t::ReadSnapshot(int FirstFileIndex, int CurrentFileIndex, Par
       ReadDataset(particle_data, "Velocities", H5T_HBTReal, v.data());
 
 #pragma omp parallel for
-      for (int i = 0; i < NumberParticlesThisTypeToRead; i++)
+      for (HBTInt i = 0; i < NumberParticlesThisTypeToRead; i++)
         for (int j = 0; j < 3; j++)
           ParticlesThisTypeToRead[i].PhysicalVelocity[j] = v[i][j] * pow(Header.ScaleFactor, aexp);
     }
@@ -397,7 +409,7 @@ void Gadget4Reader_t::ReadSnapshot(int FirstFileIndex, int CurrentFileIndex, Par
       std::vector<HBTInt> id(NumberParticlesThisTypeToRead);
       ReadDataset(particle_data, "ParticleIDs", H5T_HBTInt, id.data());
 #pragma omp parallel for
-      for (int i = 0; i < NumberParticlesThisTypeToRead; i++)
+      for (HBTInt i = 0; i < NumberParticlesThisTypeToRead; i++)
         ParticlesThisTypeToRead[i].Id = id[i];
     }
 
@@ -407,13 +419,13 @@ void Gadget4Reader_t::ReadSnapshot(int FirstFileIndex, int CurrentFileIndex, Par
       std::vector<HBTReal> m(NumberParticlesThisTypeToRead);
       ReadDataset(particle_data, "Masses", H5T_HBTReal, m.data());
 #pragma omp parallel for
-      for (int i = 0; i < NumberParticlesThisTypeToRead; i++)
+      for (HBTInt i = 0; i < NumberParticlesThisTypeToRead; i++)
         ParticlesThisTypeToRead[i].Mass = m[i];
     }
     else
     {
 #pragma omp parallel for
-      for (int i = 0; i < NumberParticlesThisTypeToRead; i++)
+      for (HBTInt i = 0; i < NumberParticlesThisTypeToRead; i++)
         ParticlesThisTypeToRead[i].Mass = Header.mass[PartType];
     }
 
@@ -425,13 +437,13 @@ void Gadget4Reader_t::ReadSnapshot(int FirstFileIndex, int CurrentFileIndex, Par
       std::vector<HBTReal> u(NumberParticlesThisTypeToRead);
       ReadDataset(particle_data, "InternalEnergy", H5T_HBTReal, u.data());
 #pragma omp parallel for
-      for (int i = 0; i < NumberParticlesThisTypeToRead; i++)
+      for (HBTInt i = 0; i < NumberParticlesThisTypeToRead; i++)
         ParticlesThisTypeToRead[i].InternalEnergy = u[i];
     }
     else // Zero out internal energy for non-gas particles
     {
 #pragma omp parallel for
-      for (int i = 0; i < NumberParticlesThisTypeToRead; i++)
+      for (HBTInt i = 0; i < NumberParticlesThisTypeToRead; i++)
         ParticlesThisTypeToRead[i].InternalEnergy = 0.0;
     }
 #endif // HAS_THERMAL_ENERGY
@@ -440,7 +452,7 @@ void Gadget4Reader_t::ReadSnapshot(int FirstFileIndex, int CurrentFileIndex, Par
     {
       ParticleType_t t = static_cast<ParticleType_t>(PartType);
 #pragma omp parallel for
-      for (int i = 0; i < NumberParticlesThisTypeToRead; i++)
+      for (HBTInt i = 0; i < NumberParticlesThisTypeToRead; i++)
         ParticlesThisTypeToRead[i].Type = t;
     }
 #endif // DM_ONLY
@@ -577,7 +589,7 @@ void Gadget4Reader_t::LoadHaloSizes(MpiWorker_t &world)
   AssignTasks(world.rank(), world.size(), NumberGroupFiles, FirstFileIndex, LastFileIndex);
 
   /* Allocate sufficient memory to hold halo lengths in this rank. */
-  HBTInt NumberGroupsInRank = std::accumulate(NumberGroupsPerFile.begin() + FirstFileIndex, NumberGroupsPerFile.begin() + LastFileIndex, 0);
+  HBTInt NumberGroupsInRank = std::accumulate(NumberGroupsPerFile.begin() + FirstFileIndex, NumberGroupsPerFile.begin() + LastFileIndex, HBTInt(0));
   std::vector<std::array<HBTInt, TypeMax>> LocalHaloSizesPerType(NumberGroupsInRank);
 
 #ifndef NDEBUG
@@ -608,21 +620,37 @@ void Gadget4Reader_t::LoadHaloSizes(MpiWorker_t &world)
     }
   }
 
+#ifdef DM_ONLY
+  /* In DM_ONLY builds only PartType1 particles are loaded, so ignore other types in GroupLenType. */
+  for (HBTInt halo_i = 0; halo_i < NumberGroupsInRank; halo_i++)
+  {
+    for (int PartType = 0; PartType < TypeMax; PartType++)
+      if (PartType != TypeDM)
+        LocalHaloSizesPerType[halo_i][PartType] = 0;
+  }
+#endif
+
   /* Sanity check: the sum of all halo sizes per type across ranks should equal
    * the total number of particles in haloes. */
   {
     HBTInt np_local = 0;
     for (HBTInt halo_i = 0; halo_i < NumberGroupsInRank; halo_i++)
-      np_local += std::accumulate(LocalHaloSizesPerType[halo_i].begin(), LocalHaloSizesPerType[halo_i].end(), 0);
+      np_local += std::accumulate(LocalHaloSizesPerType[halo_i].begin(), LocalHaloSizesPerType[halo_i].end(), HBTInt(0));
 
     HBTInt np_allproc = 0;
     MPI_Reduce(&np_local, &np_allproc, 1, MPI_HBT_INT, MPI_SUM, root_node, world.Communicator);
 
+#ifdef DM_ONLY
+    if (world.rank() == root_node)
+      TotalNumberGroupParticles = np_allproc;
+#else
     if (world.rank() == root_node)
       assert(np_allproc == TotalNumberGroupParticles);
+#endif
   }
 
 #ifndef NDEBUG
+#ifndef DM_ONLY
   /* Sanity check: the sum of each particle type part of the halo should be equal to
    * the total number. */
   for (HBTInt halo_i = 0; halo_i < NumberGroupsInRank; halo_i++)
@@ -633,11 +661,14 @@ void Gadget4Reader_t::LoadHaloSizes(MpiWorker_t &world)
 
     assert(LocalHaloSizes[halo_i] == SumParticleTypes);
   }
+#endif // DM_ONLY
 #endif //NDEBUG
 
   /* In this block we will gather the halo sizes (per particle type) loaded by
    * each rank into the root rank. The information will eventually be used to
    * determine particle offsets per type. */
+  assert(NumberGroupsInRank <= INT_MAX);
+  int NumberGroupsInRankInt = static_cast<int>(NumberGroupsInRank);
   {
     std::vector<int> NumberHalosPerRank, OffsetHaloesPerRank;
     if (world.rank() == root_node)
@@ -645,7 +676,7 @@ void Gadget4Reader_t::LoadHaloSizes(MpiWorker_t &world)
       AllHaloSizesPerType.resize(TotalNumberGroups);
       NumberHalosPerRank.resize(world.size());
     }
-    MPI_Gather(&NumberGroupsInRank, 1, MPI_INT, NumberHalosPerRank.data(), 1, MPI_INT, root_node, world.Communicator);
+    MPI_Gather(&NumberGroupsInRankInt, 1, MPI_INT, NumberHalosPerRank.data(), 1, MPI_INT, root_node, world.Communicator);
 
     /* Create an offset value for each halo value. */
     if (world.rank() == root_node)
@@ -659,6 +690,7 @@ void Gadget4Reader_t::LoadHaloSizes(MpiWorker_t &world)
   /* Sanity check: the sum of each particle type part of the halo should be equal to
    * the total number (after communicating). */
 #ifndef NDEBUG
+#ifndef DM_ONLY
 
   /* Gather the total halo sizes loaded by each rank into the root rank. */
   {
@@ -668,7 +700,7 @@ void Gadget4Reader_t::LoadHaloSizes(MpiWorker_t &world)
       AllHaloSizes.resize(TotalNumberGroups);
       NumberHalosPerRank.resize(world.size());
     }
-    MPI_Gather(&NumberGroupsInRank, 1, MPI_INT, NumberHalosPerRank.data(), 1, MPI_INT, root_node, world.Communicator);
+    MPI_Gather(&NumberGroupsInRankInt, 1, MPI_INT, NumberHalosPerRank.data(), 1, MPI_INT, root_node, world.Communicator);
 
     /* Create an offset value for each halo value. */
     if (world.rank() == root_node)
@@ -689,6 +721,7 @@ void Gadget4Reader_t::LoadHaloSizes(MpiWorker_t &world)
       assert(AllHaloSizes[halo_i] == SumParticleTypes);
     }
   }
+#endif // DM_ONLY
 #endif
 }
 
@@ -768,7 +801,7 @@ struct HaloPartitioner_t
        * existing rank.
        * NOTE: The alternative is to trim HaloSizesOnProc to remove these haloes,
        * but we don't know a priori above which index all haloes have zero size. */
-      while (ProcOffsets[iproc] <= HaloOffsets[ihalo] & iproc < NumberRanks)
+      while (iproc < NumberRanks && ProcOffsets[iproc] <= HaloOffsets[ihalo])
       {
 
         /* Identify whether the first halo segment of an MPI rank is a
@@ -829,7 +862,7 @@ void Gadget4Reader_t::LoadParticleProperties(MpiWorker_t &world, std::vector<Par
 
   /* Allocate sufficient space in each task to hold the incoming particle information. */
   {
-    HBTInt NumberParticlesInRank = std::accumulate(NumberParticlesPerFile.begin() + FirstFileIndex, NumberParticlesPerFile.begin() + LastFileIndex, 0);
+    HBTInt NumberParticlesInRank = std::accumulate(NumberParticlesPerFile.begin() + FirstFileIndex, NumberParticlesPerFile.begin() + LastFileIndex, HBTInt(0));
     Particles.resize(NumberParticlesInRank);
   }
 
@@ -878,7 +911,7 @@ void Gadget4Reader_t::LoadParticleProperties(MpiWorker_t &world, std::vector<Par
     for(int particle = 0; particle < PartType;  particle++)
       FirstIndex += NumberParticlesPerTypeThisRank[particle];
 
-    HBTInt LastIndex= std::accumulate(NumberParticlesPerTypeThisRank.begin(), NumberParticlesPerTypeThisRank.begin() + PartType + 1, 0);
+    HBTInt LastIndex= std::accumulate(NumberParticlesPerTypeThisRank.begin(), NumberParticlesPerTypeThisRank.begin() + PartType + 1, HBTInt(0));
 
     /* Check whether the type is as expected, which means that they have at
      * least been loaded in contiguous chunks. */
@@ -968,8 +1001,8 @@ void Gadget4Reader_t::LoadParticleHosts(MpiWorker_t &world, std::vector<Particle
     LocalHaloOffsetsThisType.push_back(np);
 
     /* We only want to iterate over particles of this type. */
-    auto FirstParticleThisType = Particles.begin() + std::accumulate(NumberParticlesPerTypeThisRank.begin(), NumberParticlesPerTypeThisRank.begin() + PartType, 0);
-    auto LastParticleThisType  = Particles.begin() + std::accumulate(NumberParticlesPerTypeThisRank.begin(), NumberParticlesPerTypeThisRank.begin() + PartType + 1, 0);
+    auto FirstParticleThisType = Particles.begin() + std::accumulate(NumberParticlesPerTypeThisRank.begin(), NumberParticlesPerTypeThisRank.begin() + PartType, HBTInt(0));
+    auto LastParticleThisType  = Particles.begin() + std::accumulate(NumberParticlesPerTypeThisRank.begin(), NumberParticlesPerTypeThisRank.begin() + PartType + 1, HBTInt(0));
 
     HBTInt LocalNumberParticlesAssignedThisType = 0;
 #pragma omp parallel for default(shared) reduction(+:LocalNumberParticlesAssignedThisType)

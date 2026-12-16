@@ -73,9 +73,23 @@ struct Particle_t
 #endif
   HBTInt HostId;
   void create_MPI_type(MPI_Datatype &dtype);
-  Particle_t(){};
-  Particle_t(HBTInt id) : Id(id)
+  Particle_t()
+    : Id(SpecialConst::NullParticleId), ComovingPosition{0., 0., 0.}, PhysicalVelocity{0., 0., 0.}, Mass(0.)
+#ifndef DM_ONLY
+#ifdef HAS_THERMAL_ENERGY
+      ,
+      InternalEnergy(0.)
+#endif
+      ,
+      Type(TypeDM)
+#endif
+      ,
+      HostId(SpecialConst::NullHaloId)
   {
+  }
+  Particle_t(HBTInt id) : Particle_t()
+  {
+    Id = id;
   }
   bool operator==(const Particle_t &other) const
   {

@@ -9,6 +9,7 @@
 #include <assert.h>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -269,13 +270,13 @@ public:
   {
 #define myfread(buf, size, count, fp) fread_swap(buf, size, count, fp, NeedByteSwap)
 #define ReadBlockSize(a) myfread(&a, sizeof(a), 1, fp)
-    int blocksize, blocksize2;
+    uint32_t blocksize, blocksize2;
     ReadBlockSize(blocksize);
     size_t block_member_size = sizeof(T);
     Data.resize(n_read);
-    fseek(fp, n_skip * block_member_size, SEEK_CUR);
+    fseek(fp, static_cast<long>(n_skip * block_member_size), SEEK_CUR);
     myfread(Data.data(), block_member_size, n_read, fp);
-    fseek(fp, blocksize - (n_skip + n_read) * block_member_size, SEEK_CUR);
+    fseek(fp, static_cast<long>(blocksize) - static_cast<long>((n_skip + n_read) * block_member_size), SEEK_CUR);
     ReadBlockSize(blocksize2);
     assert(blocksize == blocksize2);
 #undef ReadBlockSize

@@ -46,7 +46,7 @@ void create_SwiftSimHeader_MPI_type(MPI_Datatype &dtype)
   RegisterAttr(OmegaLambda0, MPI_DOUBLE, 1);
   RegisterAttr(Hz, MPI_DOUBLE, 1);
   RegisterAttr(h, MPI_DOUBLE, 1) RegisterAttr(mass, MPI_DOUBLE, TypeMax);
-  RegisterAttr(npart[0], MPI_INT, TypeMax);
+  RegisterAttr(npart[0], MPI_HBT_INT, TypeMax);
   RegisterAttr(npartTotal[0], MPI_HBT_INT, TypeMax);
   RegisterAttr(MassInMsunh, MPI_DOUBLE, 1);
   RegisterAttr(LengthInMpch, MPI_DOUBLE, 1);
@@ -190,9 +190,15 @@ void SwiftSimReader_t::ReadHeader(int ifile, SwiftSimHeader_t &header)
   for (int i = 0; i < TypeMax; i++)
   {
     if (i < NumPartTypes)
+    {
+      Header.npart[i] = NumPart_ThisFile[i];
       Header.npartTotal[i] = (((unsigned long)NumPart_Total_HighWord[i]) << 32) | NumPart_Total[i];
+    }
     else
+    {
+      Header.npart[i] = 0;
       Header.npartTotal[i] = 0;
+    }
   }
 
   /* Read softening values used by SWIFT */

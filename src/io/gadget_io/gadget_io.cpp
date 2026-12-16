@@ -40,7 +40,7 @@ void GadgetHeader_t::create_MPI_type(MPI_Datatype &dtype)
   RegisterAttr(redshift, MPI_DOUBLE, 1);
   RegisterAttr(flag_sfr, MPI_INT, 1);
   RegisterAttr(flag_feedback, MPI_INT, 1);
-  RegisterAttr(npartTotal, MPI_UNSIGNED, 1);
+  RegisterAttr(npartTotal, MPI_UNSIGNED, TypeMax);
   RegisterAttr(flag_cooling, MPI_INT, 1);
   RegisterAttr(num_files, MPI_INT, 1);
   RegisterAttr(BoxSize, MPI_DOUBLE, 1);
@@ -328,9 +328,14 @@ void GadgetReader_t::Load(MpiWorker_t &world)
 
 #define ReadEnergyBlock(dtype)                                                                                         \
   {                                                                                                                    \
-    FortranBlock<dtype> block(fp, header.npart[0], 0, NeedByteSwap);                                                   \
-    for (HBTInt i = 0; i < header.npart[0]; i++)                                                                       \
-      NewParticles[i].InternalEnergy = block[i];                                                                       \
+    if (header.npart[0] > 0)                                                                                           \
+    {                                                                                                                  \
+      FortranBlock<dtype> block(fp, header.npart[0], 0, NeedByteSwap);                                                 \
+      for (HBTInt i = 0; i < header.npart[0]; i++)                                                                     \
+        NewParticles[i].InternalEnergy = block[i];                                                                     \
+    }                                                                                                                  \
+    for (HBTInt i = header.npart[0]; i < static_cast<HBTInt>(n_read); i++)                                             \
+      NewParticles[i].InternalEnergy = 0;                                                                              \
   }
 
 void GadgetReader_t::ReadGadgetFile(int iFile)
