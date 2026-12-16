@@ -70,16 +70,13 @@ inline bool CompIdAndOrder(const OrderedParticle_t &a, const OrderedParticle_t &
     return a.Order < b.Order;
 }
 
+/* Puts the particles back in their original order. Order is a permutation of
+ * 0..P.size()-1, so this is a sort by Order, done with all OpenMP threads. */
 template <class OrderedParticleList_T>
 void RestoreParticleOrder(OrderedParticleList_T &P)
 {
-  for (HBTInt i = 0; i < P.size(); i++)
-  {
-    auto &p = P[i];
-    auto &j = p.Order;
-    while (i != j)
-      std::swap(p, P[j]);
-  }
+  using Particle_T = typename OrderedParticleList_T::value_type;
+  ParallelSortByKey(P, [](const Particle_T &p) { return p.Order; });
 }
 } // namespace ParticleExchangeComp
 
@@ -192,17 +189,21 @@ template <class Halo_T>
 void ParticleExchanger_t<Halo_T>::QueryParticles()
 {
   /* Store original ordering before sorting by particle ID. */
-  HBTInt order = 0;
-  for (auto &&p : RoamParticles)
-    p.Order = order++;
+  const HBTInt NumRoam = RoamParticles.size();
+#pragma omp parallel for
+  for (HBTInt i = 0; i < NumRoam; i++)
+    RoamParticles[i].Order = i;
 
-  /* Sort by particle ID */
-  sort(RoamParticles.begin(), RoamParticles.end(), ParticleExchangeComp::CompParticleId);
+  /* Sort by particle ID, so the IDs can be looked up in one pass. The order of
+   * equal IDs does not matter, since the original order is restored below. */
+  ParallelSortByKey(RoamParticles, [](const OrderedParticle_t &p) { return p.Id; });
 
   /* Retrieve the particle information */
   snap.GetIndices(RoamParticles);
-  for (auto &&p : RoamParticles)
+#pragma omp parallel for
+  for (HBTInt i = 0; i < NumRoam; i++)
   {
+    auto &p = RoamParticles[i];
     if (p.Id != SpecialConst::NullParticleId)
     {
       p = snap.Particles[p.Id]; // Query the particle property; may need to spawn particles due to star formation here.
@@ -224,6 +225,15 @@ void ParticleExchanger_t<Halo_T>::QueryParticles()
 
   /* Return to original order */
   ParticleExchangeComp::RestoreParticleOrder(RoamParticles);
+
+  /* The sorts above may have moved RoamParticles to new storage, so point the
+   * per-rank iterators used by RecvParticles at it again. */
+  auto it = RoamParticles.begin();
+  for (int i = 0; i < world.size(); i++)
+  {
+    RoamIterators[i] = it;
+    it += RoamSizes[i];
+  }
 }
 
 template <class Halo_T>
