@@ -124,7 +124,18 @@ std::string Gadget4Reader_t::GetSnapshotFileName(int ifile)
 
 std::string Gadget4Reader_t::GetGroupFileName(int ifile)
 {
-  std::string snap_idname = SnapshotName.substr(SnapshotName.size() - 3); // last 3 chars
+  std::string snap_idname;
+  if (HBTConfig.SnapshotNameList.empty())
+  {
+    std::stringstream id_formatter;
+    id_formatter << std::setw(3) << std::setfill('0') << SnapshotId;
+    snap_idname = id_formatter.str();
+  }
+  else
+  {
+    auto pos = SnapshotName.find_last_of('_');
+    snap_idname = (pos != std::string::npos) ? SnapshotName.substr(pos + 1) : SnapshotName;
+  }
   std::stringstream formatter;
 
   /* Halo catalogues have the same number of files as snapshots. Within each block
@@ -133,7 +144,7 @@ std::string Gadget4Reader_t::GetGroupFileName(int ifile)
   if (HBTConfig.SnapshotDirBase.length() > 0)
   {
     /* If only FoF was run. */
-    formatter << HBTConfig.HaloPath << "groups_" << std::setw(3) << std::setfill('0') << SnapshotId << "/fof_tab_" << snap_idname << "." << ifile << ".hdf5";
+    formatter << HBTConfig.HaloPath << "/groups_" << std::setw(3) << std::setfill('0') << SnapshotId << "/fof_tab_" << snap_idname << "." << ifile << ".hdf5";
     bool is_valid_file = is_it_valid(formatter.str());
 
     if(is_valid_file)
@@ -142,7 +153,7 @@ std::string Gadget4Reader_t::GetGroupFileName(int ifile)
     std::stringstream().swap(formatter); // Empty stringstream
 
     /* Subfind or Subfind-HBT was also run. */
-    formatter << HBTConfig.HaloPath << "groups_" << std::setw(3) << std::setfill('0') << SnapshotId << "/fof_subhalo_tab_" << snap_idname << "." << ifile << ".hdf5";
+    formatter << HBTConfig.HaloPath << "/groups_" << std::setw(3) << std::setfill('0') << SnapshotId << "/fof_subhalo_tab_" << snap_idname << "." << ifile << ".hdf5";
   }
   else
   {
