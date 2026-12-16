@@ -40,7 +40,6 @@ void create_ApostleHeader_MPI_type(MPI_Datatype &dtype)
   RegisterAttr(NumberOfFiles, MPI_INT, 1);
   RegisterAttr(BoxSize, MPI_DOUBLE, 1);
   RegisterAttr(ScaleFactor, MPI_DOUBLE, 1);
-  RegisterAttr(BoxSize, MPI_DOUBLE, 1);
   RegisterAttr(OmegaM0, MPI_DOUBLE, 1);
   RegisterAttr(OmegaLambda0, MPI_DOUBLE, 1);
   RegisterAttr(mass, MPI_DOUBLE, TypeMax);
@@ -223,11 +222,11 @@ void ApostleReader_t::ReadSnapshot(int ifile, Particle_t *ParticlesInFile)
       for (int i = 0; i < np; i++)
         ParticlesThisType[i].InternalEnergy = u[i];
     }
-/*	else
+    else
     {
-      for(int i=0;i<np;i++)
-        ParticlesThisType[i].InternalEnergy=0; //necessary? maybe default initialized?
-    }*/
+      for (int i = 0; i < np; i++)
+        ParticlesThisType[i].InternalEnergy = 0;
+    }
 #endif
 
     { // type
@@ -327,11 +326,11 @@ void ApostleReader_t::ReadGroupParticles(int ifile, ParticleHost_t *ParticlesInF
         for (int i = 0; i < np; i++)
           ParticlesThisType[i].InternalEnergy = u[i];
       }
-/*	else
+    else
     {
-      for(int i=0;i<np;i++)
-        ParticlesThisType[i].InternalEnergy=0; //necessary? maybe default initialized?
-    }*/
+      for (int i = 0; i < np; i++)
+        ParticlesThisType[i].InternalEnergy = 0;
+    }
 #endif
 
       { // type
