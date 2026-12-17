@@ -994,17 +994,25 @@ void SubhaloSnapshot_t::PurgeMostBoundParticles()
       auto &subhalo = Subhalos[Group[j]];
       if (subhalo.Nbound > 1)
       {
-        for (auto &p : subhalo.Particles)
+        // Only scan bound particles and stop at the first non-excluded one (even if already at index 0).
+        for (HBTInt k = 0; k < subhalo.Nbound; k++)
         {
+          auto &p = subhalo.Particles[k];
           if (ExclusionList.find(p.Id) == ExclusionList.end())
           {
-            if (&p != &subhalo.Particles[0])
+            if (k != 0)
             {
               copyHBTxyz(subhalo.ComovingMostBoundPosition, p.ComovingPosition);
               copyHBTxyz(subhalo.PhysicalMostBoundVelocity, p.GetPhysicalVelocity());
               std::swap(subhalo.Particles[0], p);
-              break;
+              // The optional output arrays use the same ordering as the bound particles.
+              if (!subhalo.ParticleBindingEnergies.empty())
+                std::swap(subhalo.ParticleBindingEnergies[0], subhalo.ParticleBindingEnergies[k]);
+              if (!subhalo.ParticlePotentialEnergies.empty())
+                std::swap(subhalo.ParticlePotentialEnergies[0], subhalo.ParticlePotentialEnergies[k]);
+              subhalo.CountParticleTypes();
             }
+            break;
           }
         }
         for (auto &&p : subhalo.Particles)
