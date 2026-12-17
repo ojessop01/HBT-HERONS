@@ -30,5 +30,9 @@ int main()
   verify(sub.ComovingAveragePosition[0] == 1. && sub.ComovingAveragePosition[1] == 2. &&
          sub.ComovingAveragePosition[2] == 3.);
 
+  // A later empty snapshot must preserve the original death epoch.
+  snap.SetSnapshotIndex(8);
+  sub.Unbind(snap);
+  verify(sub.SnapshotOfDeath == 7);
   return 0;
 }
