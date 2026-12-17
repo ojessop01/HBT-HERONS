@@ -32,7 +32,7 @@ void create_ApostleHeader_MPI_type(MPI_Datatype &dtype);
 
 struct ParticleHost_t : public Particle_t
 {
-  HBTInt HostId;
+  // Inherits HostId directly from Particle_t (do not shadow it here).
 };
 
 class ApostleReader_t

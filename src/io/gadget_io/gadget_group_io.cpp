@@ -9,6 +9,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <stdexcept>
 #include <typeinfo>
 
 #include "../../halo.h"
@@ -68,9 +69,11 @@ bool GetGroupFileByteOrder(const char *filename, const int FileCounts)
   exit(1);
 }
 
-void GetFileNameFormat(int SnapshotId, std::string &format, int &FileCounts, bool &IsSubFile, bool &NeedByteSwap)
+void GetFileNameFormat(int SnapshotId, std::string &format, int &FileCounts, bool &IsSubFile, bool &NeedByteSwap,
+                       bool &HasFileIndex)
 {
   IsSubFile = false;
+  HasFileIndex = false;
   FileCounts = 1;
   char filename[1024], pattern[1024], basefmt[1024], fmt[1024];
   const int ifile = 0;
@@ -80,6 +83,7 @@ void GetFileNameFormat(int SnapshotId, std::string &format, int &FileCounts, boo
   if (file_exist(filename))
   {
     IsSubFile = true;
+    HasFileIndex = true;
     sprintf(pattern, basefmt, "tab");
     strcat(pattern, ".*");
     FileCounts = count_pattern_files(pattern);
@@ -93,6 +97,7 @@ void GetFileNameFormat(int SnapshotId, std::string &format, int &FileCounts, boo
   sprintf(filename, fmt, "tab", ifile);
   if (file_exist(filename))
   {
+    HasFileIndex = true;
     sprintf(pattern, basefmt, "tab");
     strcat(pattern, ".*");
     FileCounts = count_pattern_files(pattern);
@@ -106,6 +111,7 @@ void GetFileNameFormat(int SnapshotId, std::string &format, int &FileCounts, boo
   sprintf(filename, fmt, "tab", ifile);
   if (file_exist(filename))
   {
+    HasFileIndex = true;
     sprintf(pattern, basefmt, "tab");
     strcat(pattern, ".*");
     FileCounts = count_pattern_files(pattern);
@@ -141,7 +147,7 @@ class GroupFileReader_t
 {
 private:
   std::string filename_format;
-  bool IsSubFile, NeedByteSwap;
+  bool IsSubFile, NeedByteSwap, HasFileIndex;
   int iFile;
   int SnapshotId;
 
@@ -158,7 +164,7 @@ public:
   GroupFileReader_t(int SnapshotId)
     : SnapshotId(SnapshotId), iFile(0), NumberOfGroups(0), NumberOfParticles(0), Particles(), Len(), Offset()
   {
-    GetFileNameFormat(SnapshotId, filename_format, FileCounts, IsSubFile, NeedByteSwap);
+    GetFileNameFormat(SnapshotId, filename_format, FileCounts, IsSubFile, NeedByteSwap, HasFileIndex);
   }
   void Read(int ifile, int read_level, HBTInt start_particle = 0, HBTInt end_particle = -1);
 };
@@ -173,7 +179,8 @@ void GroupFileReader_t::ReadV2V3(int read_level, HBTInt start_particle, HBTInt e
   long long TotNids;
   bool IsGroupV3 = ("gadget3_int" == HBTConfig.GroupFileFormat || "gadget3_long" == HBTConfig.GroupFileFormat);
 
-  if (FileCounts > 1)
+  // Single-file catalogues named *.0 still expect an iFile format argument even when FileCounts == 1.
+  if (HasFileIndex)
     sprintf(filename, filename_format.c_str(), "tab", iFile);
   else
     sprintf(filename, filename_format.c_str(), "tab");
@@ -229,7 +236,7 @@ void GroupFileReader_t::ReadV2V3(int read_level, HBTInt start_particle, HBTInt e
   }
   fclose(fd);
 
-  if (FileCounts > 1)
+  if (HasFileIndex)
     sprintf(filename, filename_format.c_str(), "ids", iFile);
   else
     sprintf(filename, filename_format.c_str(), "ids");
@@ -278,7 +285,13 @@ void GroupFileReader_t::Read(int ifile, int read_level, HBTInt start_particle, H
 
   std::string GroupFileFormat = HBTConfig.GroupFileFormat;
   if (GroupFileFormat == "gadget2_int" || GroupFileFormat == "gadget3_int")
-    ReadV2V3<int>(read_level, start_particle, end_particle);
+  {
+    // Respect SnapshotIdUnsigned for 32-bit group IDs so IDs above 2^31 do not sign-extend.
+    if (HBTConfig.SnapshotIdUnsigned)
+      ReadV2V3<unsigned>(read_level, start_particle, end_particle);
+    else
+      ReadV2V3<int>(read_level, start_particle, end_particle);
+  }
   else if (GroupFileFormat == "gadget2_long" || GroupFileFormat == "gadget3_long")
     ReadV2V3<long>(read_level, start_particle, end_particle);
   else
@@ -356,6 +369,15 @@ void AssignHaloTasks(int nworkers, HBTInt npart_tot, const CountBuffer_t &HaloOf
 
   npart_end = HaloOffsets.at(endhalo); // need to append np to HaloOffsets to avoid overflow.
   task.npart = npart_end - npart_begin;
+  // Ranks with zero assigned particles have no files to scan; skip upper_bound/lower_bound.
+  if (0 == task.npart)
+  {
+    task.ifile_begin = 0;
+    task.ifile_end = 0;
+    task.firstfile_begin_part = 0;
+    task.lastfile_end_part = 0;
+    return;
+  }
 
   task.ifile_begin = upper_bound(FileOffsets.begin(), FileOffsets.end(), npart_begin) - 1 - FileOffsets.begin();
   task.ifile_end = lower_bound(FileOffsets.begin(), FileOffsets.end(), npart_end) - FileOffsets.begin();
@@ -397,8 +419,11 @@ void Load(MpiWorker_t &world, int SnapshotId, std::vector<Halo_t> &Halos)
       HaloOffsetBuffer.insert(HaloOffsetBuffer.end(), Reader.Offset.begin(), Reader.Offset.end());
     }
 
-    assert(CompileOffsets(HaloLenBuffer, HaloOffsetBuffer) ==
-           Nparticles);                     // the offsets in the group file may not always be correct. recompile.
+    // Keep CompileOffsets outside assert() so Release builds (-DNDEBUG) still recompute offsets.
+    HBTInt npart_compiled =
+      CompileOffsets(HaloLenBuffer, HaloOffsetBuffer); // the offsets in the group file may not always be correct. recompile.
+    if (npart_compiled != Nparticles)
+      throw std::runtime_error("GADGET group lengths disagree with the particle count");
     HaloOffsetBuffer.push_back(Nparticles); // end offset
     alltasks.resize(world.size());
     int nworkers = world.size();
