@@ -430,12 +430,13 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
     {
       vl[i].len = Subhalos[i].Nbound;
       vl[i].p = Subhalos[i].ParticleBindingEnergies.data();
-
-      /* Clear the vector to reduce memory footprint and because it will be overwritten anyway. */
-      Subhalos[i].ParticleBindingEnergies.clear();
     }
     writeHDFmatrix(file, vl.data(), "BindingEnergies", ndim, dim_sub, H5T_FloatArr);
     H5Tclose(H5T_FloatArr);
+
+    /* Free the vectors only after writeHDFmatrix finishes reading vl[i].p. */
+    for (HBTInt i = 0; i < vl.size(); i++)
+      VectorFree(Subhalos[i].ParticleBindingEnergies);
   }
 
   if (HBTConfig.SaveBoundParticlePotentialEnergies)
@@ -445,12 +446,13 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
     {
       vl[i].len = Subhalos[i].Nbound;
       vl[i].p = Subhalos[i].ParticlePotentialEnergies.data();
-
-      /* Clear the vector to reduce memory footprint and because it will be overwritten anyway. */
-      Subhalos[i].ParticlePotentialEnergies.clear();
     }
     writeHDFmatrix(file, vl.data(), "PotentialEnergies", ndim, dim_sub, H5T_FloatArr);
     H5Tclose(H5T_FloatArr);
+
+    /* Free the vectors only after writeHDFmatrix finishes reading vl[i].p. */
+    for (HBTInt i = 0; i < vl.size(); i++)
+      VectorFree(Subhalos[i].ParticlePotentialEnergies);
   }
 
   std::vector<HBTInt> IdBuffer;
@@ -459,14 +461,14 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
     for (HBTInt i = 0; i < Subhalos.size(); i++)
       NumberOfParticles += Subhalos[i].Particles.size();
     IdBuffer.reserve(NumberOfParticles);
-    HBTInt offset = 0;
     for (HBTInt i = 0; i < Subhalos.size(); i++)
     {
-      vl[i].len = Subhalos[i].Nbound; // Save bound particles
-      vl[i].p = &IdBuffer[offset];
-      offset += Subhalos[i].Particles.size();
+      const auto start = IdBuffer.size();
       for (auto &&p : Subhalos[i].Particles)
         IdBuffer.push_back(p.Id);
+      vl[i].len = Subhalos[i].Nbound; // Save bound particles
+      // Use pointer arithmetic on data() rather than &IdBuffer[start] to avoid OOB indexing when empty.
+      vl[i].p = IdBuffer.data() + start;
     }
   }
   writeHDFmatrix(file, vl.data(), "SubhaloParticles", ndim, dim_sub, H5T_HBTIntArr);
@@ -504,14 +506,14 @@ void SubhaloSnapshot_t::WriteSourceSubfile(int iFile, int nfiles)
     for (HBTInt i = 0; i < Subhalos.size(); i++)
       NumberOfParticles += Subhalos[i].Particles.size();
     IdBuffer.reserve(NumberOfParticles);
-    HBTInt offset = 0;
     for (HBTInt i = 0; i < Subhalos.size(); i++)
     {
-      vl[i].len = Subhalos[i].Particles.size(); // Save all particles
-      vl[i].p = &IdBuffer[offset];
-      offset += Subhalos[i].Particles.size();
+      const auto start = IdBuffer.size();
       for (auto &&p : Subhalos[i].Particles)
         IdBuffer.push_back(p.Id);
+      vl[i].len = Subhalos[i].Particles.size(); // Save all particles
+      // Use pointer arithmetic on data() rather than &IdBuffer[start] to avoid OOB indexing when empty.
+      vl[i].p = IdBuffer.data() + start;
     }
   }
 

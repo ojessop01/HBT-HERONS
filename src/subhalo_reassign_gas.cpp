@@ -100,8 +100,8 @@ void SubhaloSnapshot_t::ReassignParticles(MpiWorker_t &world, HaloSnapshot_t &ha
             }
         }
 
-      // If there are no non-tracers, we can skip this halo
-      if(nr_non_tracers > 0)
+      // A FoF group can contain gas/non-tracers but zero tracers; then there is nothing to search.
+      if(nr_non_tracers > 0 && nr_tracers > 0)
         {
           // Store the number of particles in each subhalo.
           // This is so that moved particles can be appended to the particle
@@ -158,7 +158,8 @@ void SubhaloSnapshot_t::ReassignParticles(MpiWorker_t &world, HaloSnapshot_t &ha
                               break;
                             }
                         }
-                      if(!found)
+                      // Only inspect neighbour_list.back() when the search actually returned a neighbour.
+                      if(!found && !neighbour_list.empty())
                         {
                           // Current subhalo is not on the neighbour list, so we
                           // may want to move this particle. Find nearest neighbour.
