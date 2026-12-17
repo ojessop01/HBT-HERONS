@@ -145,7 +145,7 @@ set(HBT_MPI_TEST_FLAGS "" CACHE STRING "Extra mpiexec flags to use for unit test
 #
 set(HAVE_GIT 0)
 find_package(Git)
-if(GIT_FOUND)
+if(GIT_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
   # Resolve the real git dir via rev-parse so worktrees and submodules (where .git is a file) work.
   execute_process(
     COMMAND ${GIT_EXECUTABLE} rev-parse --git-dir
@@ -161,7 +161,7 @@ if(GIT_FOUND)
     endif()
     set(HAVE_GIT 1)
   endif()
-endif(GIT_FOUND)
+endif()
 set(STORE_REVISION_INFO ${HAVE_GIT} CACHE BOOL "Whether to output git revision info")
 
 #

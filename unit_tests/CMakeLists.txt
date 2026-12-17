@@ -28,12 +28,12 @@ add_library(testfuncs OBJECT
 set(HBT_TEST_OMP_NUM_THREADS 4 CACHE STRING "Set the number of OpenMP threads used in unit tests")
 foreach(TEST_NAME
     test_build_pos_vel
+    test_config_blank
     test_argsort
     test_sort_by_hash
     test_neighbour_search
     test_multi_neighbour_search
     test_decide_host_id
-    test_config_blank
   )
 
   add_executable(${TEST_NAME} ${TEST_NAME}.cpp $<TARGET_OBJECTS:hbtfuncs> $<TARGET_OBJECTS:testfuncs>)
