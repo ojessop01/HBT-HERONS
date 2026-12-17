@@ -32,6 +32,7 @@ foreach(TEST_NAME
     test_sort_by_hash
     test_neighbour_search
     test_multi_neighbour_search
+    test_apostle_host
     test_decide_host_id
   )
 
@@ -52,6 +53,7 @@ foreach(TEST_NAME
     test_exchange_counts
     test_pairwise_alltoallv
     test_locate_ids_unique
+    test_gadget_header
     test_locate_ids_random
     test_mergertree
     test_myalltoall
