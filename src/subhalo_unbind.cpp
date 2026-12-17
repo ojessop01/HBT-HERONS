@@ -479,9 +479,21 @@ void Subhalo_t::Unbind(const Snapshot_t &epoch)
   LogTime("StartSubhalo");
 #endif
 
-  /* We skip already existing orphans */
+  /* Handle already existing orphans, as well as previously alive subhaloes
+   * that arrive with zero source particles (e.g. all stripped or unmapped). */
   if (!Particles.size())
   {
+    if (IsAlive())
+    {
+      // Record the subhalo's death rather than leaving it alive with Nbound = 0 and stale energies.
+      SnapshotOfDeath = epoch.GetSnapshotId();
+      copyHBTxyz(ComovingAveragePosition, ComovingMostBoundPosition);
+      copyHBTxyz(PhysicalAverageVelocity, PhysicalMostBoundVelocity);
+      SpecificSelfPotentialEnergy = 0.;
+      SpecificSelfKineticEnergy = 0.;
+      SpecificAngularMomentum[0] = SpecificAngularMomentum[1] = SpecificAngularMomentum[2] = 0.;
+    }
+    SetTracerIndex(0);
     Nbound = Particles.size();
     CountParticles();
     GetCorePhaseSpaceProperties();

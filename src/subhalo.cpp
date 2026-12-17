@@ -262,7 +262,8 @@ void Subhalo_t::CalculateShape()
   double Ixxw = 0, Iyyw = 0, Izzw = 0, Ixyw = 0, Ixzw = 0, Iyzw = 0;
 #pragma omp parallel for reduction(+ : Ixx, Iyy, Izz, Ixy, Ixz, Iyz, Ixxw, Iyyw, Izzw, Ixyw, Ixzw,                     \
                                      Iyzw) if (Nbound > 100)
-  for (HBTInt i = 1; i < Nbound; i++)
+  // Include particle 0: when TracerIndex > 0, the shape center is not particle 0.
+  for (HBTInt i = 0; i < Nbound; i++)
   {
     HBTReal m = Particles[i].Mass;
     const HBTxyz &pos = Particles[i].ComovingPosition;
@@ -286,13 +287,17 @@ void Subhalo_t::CalculateShape()
     Iyz += dy * dz * m;
 
     HBTReal dr2 = dx2 + dy2 + dz2;
-    dr2 /= m; // for mass weighting
-    Ixxw += dx2 / dr2;
-    Iyyw += dy2 / dr2;
-    Izzw += dz2 / dr2;
-    Ixyw += dx * dy / dr2;
-    Ixzw += dx * dz / dr2;
-    Iyzw += dy * dz / dr2;
+    // Skip particles coincident with the center (including Particles[TracerIndex]) to avoid 0/0.
+    if (dr2 > 0 && m > 0)
+    {
+      HBTReal w = m / dr2; // for mass weighting
+      Ixxw += dx2 * w;
+      Iyyw += dy2 * w;
+      Izzw += dz2 * w;
+      Ixyw += dx * dy * w;
+      Ixzw += dx * dz * w;
+      Iyzw += dy * dz * w;
+    }
   }
   InertialTensor[0] = Ixx;
   InertialTensor[1] = Ixy;
@@ -306,10 +311,14 @@ void Subhalo_t::CalculateShape()
   InertialTensorWeighted[3] = Iyyw;
   InertialTensorWeighted[4] = Iyzw;
   InertialTensorWeighted[5] = Izzw;
-  for (auto &&I : InertialTensor)
-    I /= Mbound;
-  for (auto &&I : InertialTensorWeighted)
-    I /= Mbound;
+  // Guard against division by zero if all bound particles have zero mass.
+  if (Mbound > 0)
+  {
+    for (auto &&I : InertialTensor)
+      I /= Mbound;
+    for (auto &&I : InertialTensorWeighted)
+      I /= Mbound;
+  }
 }
 
 void Subhalo_t::CountParticleTypes()
