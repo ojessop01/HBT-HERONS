@@ -31,6 +31,7 @@ foreach(TEST_NAME
     test_argsort
     test_sort_by_hash
     test_neighbour_search
+    test_position_modulus
     test_multi_neighbour_search
     test_decide_host_id
   )
