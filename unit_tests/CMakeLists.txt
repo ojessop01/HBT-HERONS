@@ -30,10 +30,10 @@ foreach(TEST_NAME
     test_build_pos_vel
     test_argsort
     test_sort_by_hash
+    test_closest_factors
     test_neighbour_search
     test_multi_neighbour_search
     test_decide_host_id
-    test_closest_factors
   )
 
   add_executable(${TEST_NAME} ${TEST_NAME}.cpp $<TARGET_OBJECTS:hbtfuncs> $<TARGET_OBJECTS:testfuncs>)

@@ -81,6 +81,8 @@ int LargestRootFactor(int N, int dim)
 {
   if (N <= 1 || dim <= 0)
     return 1;
+  if (dim == 1)
+    return N; // Avoid x + 1 overflowing for INT_MAX.
   // pow(N, 1./dim) can round slightly below an exact integer root (e.g. 64^(1/3));
   // refine x with exact integer powers so x == floor(N^(1/dim)).
   int x = static_cast<int>(floor(pow(N, 1. / dim)));
