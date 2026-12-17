@@ -284,7 +284,8 @@ def sort_hbt_output(basedir, snap_nr, outdir, with_particles, with_potential_ene
 
         # Read the particle IDs in our local subhalos
         particle_ids = read_hbt_particles(filenames, len(subhalos))
-        nbound = subhalos["Nbound"]
+        # Cast to int64 so particle counts and cumulative offsets cannot overflow int32.
+        nbound = subhalos["Nbound"].astype(np.int64)
         nr_local_particles = len(particle_ids)
         assert nr_local_particles == np.sum(nbound)
 
@@ -296,21 +297,14 @@ def sort_hbt_output(basedir, snap_nr, outdir, with_particles, with_potential_ene
             log(f"Reading binding energy", quiet=quiet)
             binding_energies = read_hbt_particles(filenames, len(subhalos), prop_name='BindingEnergies')
 
-        # Assign TrackIds to the particles
-        particle_sort_key = np.repeat(subhalos["TrackId"], subhalos["Nbound"]).astype(np.int64)
-
-        # Find maximum size of any subhalo
-        if len(subhalos) > 0:
-            max_subhalo_size = np.amax(subhalos["Nbound"])
-        else:
-            max_subhalo_size = 0
-        max_subhalo_size = comm.allreduce(max_subhalo_size, op=MPI.MAX)
-
-        # Convert trackid to sort key which includes ordering by energy
-        particle_sort_key *= max_subhalo_size
+        # Use a structured (TrackId, rank) key instead of TrackId*max_size + rank, which can overflow int64.
+        particle_sort_key = np.empty(
+            nr_local_particles, dtype=[("track_id", np.int64), ("rank", np.int64)]
+        )
+        particle_sort_key["track_id"] = np.repeat(subhalos["TrackId"], nbound)
         offset = 0
-        for n in subhalos["Nbound"]:
-            particle_sort_key[offset:offset+n] += np.arange(n, dtype=int)
+        for n in nbound:
+            particle_sort_key["rank"][offset:offset+n] = np.arange(n, dtype=np.int64)
             offset += n
 
     # Find total number of subhalos
@@ -358,9 +352,9 @@ def sort_hbt_output(basedir, snap_nr, outdir, with_particles, with_potential_ene
         del particle_sort_key
 
         # Compute offset to each subhalo after sorting by TrackId
-        nbound = data["Nbound"]
-        nr_local_particles = sum(nbound)
-        particle_offset = np.cumsum(nbound) - nbound # offset on this rank
+        nbound = data["Nbound"].astype(np.int64)
+        nr_local_particles = int(np.sum(nbound))
+        particle_offset = np.cumsum(nbound, dtype=np.int64) - nbound # offset on this rank
         particle_offset += (comm.scan(nr_local_particles) - nr_local_particles) # convert to global offset
 
     if snapshot_file is not None:
@@ -371,6 +365,8 @@ def sort_hbt_output(basedir, snap_nr, outdir, with_particles, with_potential_ene
     log(f"Writing file: {output_filename}", quiet=quiet)
     if comm_rank == 0:
         os.makedirs(outdir, exist_ok=True)
+    # Wait for rank 0 to create outdir before all ranks open the collective HDF5 file.
+    comm.barrier()
     with h5py.File(output_filename, "w", driver="mpio", comm=comm) as outfile:
 
         # Create groups

@@ -88,8 +88,8 @@ def check_descendant_trackid(basedir, snap_nr):
         i2 = np.searchsorted(all_partids, p1[:nr_tracers], side="right")
 
         # Update counts
-        # Loop over tracers in the progenitor
-        for i in range(nr_tracers):
+        # Loop over tracers in the progenitor (len(i1) may be smaller than nr_tracers for small subhaloes)
+        for i in range(len(i1)):
             # Loop over later time particles with matching IDs (may have duplicates)
             for j in range(i1[i],i2[i]):
                 # Where we have a match, increment count for the later time TrackId
@@ -110,9 +110,12 @@ def check_descendant_trackid(basedir, snap_nr):
                 descendant_count = fc
                 descendant_trackid = ft
         
+        # Only disrupted subhalos receive a DescendantTrackId; surviving ones keep -1.
+        expected_desc_trackid = -1 if s2["SnapshotOfDeath"] == -1 else descendant_trackid
+
         # Check result agrees with DescendantTrackId from HBT-HERONS
         hbt_desc_trackid = s2["DescendantTrackId"]
-        if hbt_desc_trackid == descendant_trackid:
+        if hbt_desc_trackid == expected_desc_trackid:
             nr_ok += 1
         else:
             nr_wrong += 1

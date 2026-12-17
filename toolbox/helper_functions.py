@@ -74,8 +74,11 @@ def read_snapshot(snapshot_file, snap_nr, particle_ids, datasets_to_load):
         # Loop over particle properties to pass through
         for name in datasets_to_load:
 
-            # Read this property from the snapshot
-            snapshot_data = mf.read(f"PartType{ptype}/{name}")
+            # SWIFT stores black-hole dynamical masses under DynamicalMasses rather than Masses
+            if ptype == 5 and name == "Masses":
+                snapshot_data = mf.read(f"PartType{ptype}/DynamicalMasses")
+            else:
+                snapshot_data = mf.read(f"PartType{ptype}/{name}")
 
             # Allocate output array, if we didn't already
             if name not in particle_data:
@@ -216,19 +219,16 @@ def read_source_particles(filenames, nr_local_subhalos, nr_files):
             with h5py.File(filenames.format(file_nr=file_nr), "r") as infile:
                 particle_ids.append(infile["SrchaloParticles"][i1:i2])
 
-    # Need to compute number of source particles, since it is not present in the
-    # normal catalogue outputs.
-    Nsource = np.zeros(len(particle_ids[0]), int)
-    for i in range(len(particle_ids[0])):
-        Nsource[i] = len(particle_ids[0][i])
-
     if len(particle_ids) > 0:
         # Combine arrays from different files
         particle_ids = np.concatenate(particle_ids)
+        # Compute Nsource across all files read by this rank (and handle ranks with zero files below)
+        Nsource = np.array([len(p) for p in particle_ids], dtype=int)
         # Combine arrays from different subhalos
-        particle_ids = np.concatenate(particle_ids)        
+        particle_ids = np.concatenate(particle_ids) if len(particle_ids) > 0 else None
     else:
         # Some ranks may have read zero files
+        Nsource = np.empty(0, dtype=int)
         particle_ids = None
     
     particle_ids = virgo.mpi.util.replace_none_with_zero_size(particle_ids, comm=comm)
@@ -305,14 +305,16 @@ def match_single_track(original_catalogue_reader, new_catalogue_reader, original
     '''
     
     # Get formation time of object
-    subs = original_catalogue_reader.LoadSubhalos(-1)
-    formation_snapshot  = subs['SnapshotOfBirth'][subs['TrackId'] == original_TrackId]
-    
-    # Get FOF ID of where the object spawned 
-    subs = original_catalogue_reader.LoadSubhalos(formation_snapshot)
-    formation_host = subs['HostHaloId'][subs['TrackId'] == original_TrackId]
+    sub = original_catalogue_reader.LoadSubhaloProperties(TrackId=original_TrackId)
+    formation_snapshot = int(sub['SnapshotOfBirth'][0])
 
-    subs_new = new_catalogue_reader.LoadSubhalos(formation_snapshot)
-    new_track_id = subs_new['TrackId'][subs_new['HostHaloId'] == formation_host]
+    # Get FOF ID of where the object spawned
+    sub_birth = original_catalogue_reader.LoadSubhaloProperties(formation_snapshot, TrackId=original_TrackId)
+    formation_host = int(sub_birth['HostHaloId'][0])
 
-    return new_track_id[0]
+    # Require both HostHaloId and SnapshotOfBirth so existing satellites in the same FoF are excluded
+    subs_new = new_catalogue_reader.LoadSubhaloProperties(formation_snapshot)
+    match_mask = (subs_new['HostHaloId'] == formation_host) & (subs_new['SnapshotOfBirth'] == formation_snapshot)
+    new_track_id = subs_new['TrackId'][match_mask]
+
+    return int(new_track_id[0])
