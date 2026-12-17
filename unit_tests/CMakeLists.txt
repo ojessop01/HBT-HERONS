@@ -50,6 +50,7 @@ set(HBT_TEST_MPI_NPROCS 4 CACHE STRING "Set the number of MPI processes used in 
 foreach(TEST_NAME
     test_mpi
     test_exchange_counts
+    test_gadget4_softening
     test_pairwise_alltoallv
     test_locate_ids_unique
     test_locate_ids_random
