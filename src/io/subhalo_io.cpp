@@ -134,6 +134,7 @@ void SubhaloSnapshot_t::Load(MpiWorker_t &world, int snapshot_index, const SubRe
 
     ReadDataset(file, "NumberOfFiles", H5T_NATIVE_INT, &NumberOfFiles);
     ReadDataset(file, "NumberOfSubhalosInAllFiles", H5T_HBTInt, &TotNumberOfSubs);
+    H5Fclose(file); // Release header file handle before collective read loop.
   }
   MPI_Bcast(&NumberOfFiles, 1, MPI_INT, 0, world.Communicator);
 
@@ -472,6 +473,7 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
   writeHDFmatrix(file, vl.data(), "SubhaloParticles", ndim, dim_sub, H5T_HBTIntArr);
 
   writeHDFmatrix(file, Subhalos.data(), "Subhalos", ndim, dim_sub, H5T_SubhaloInMem, H5T_SubhaloInDisk);
+  H5Tclose(H5T_HBTIntArr);
 
   H5Fclose(file);
 }

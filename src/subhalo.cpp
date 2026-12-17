@@ -102,8 +102,10 @@ void SubhaloSnapshot_t::BuildMPIDataType()
 #undef RegisterAttr
   assert(NumAttr <= MaxNumAttr);
 
-  MPI_Type_create_struct(NumAttr, blockcounts, offsets, oldtypes, &MPI_HBT_SubhaloShell_t);
-  MPI_Type_create_resized(MPI_HBT_SubhaloShell_t, (MPI_Aint)0, extent, &MPI_HBT_SubhaloShell_t);
+  MPI_Datatype tmp;
+  MPI_Type_create_struct(NumAttr, blockcounts, offsets, oldtypes, &tmp);
+  MPI_Type_create_resized(tmp, (MPI_Aint)0, extent, &MPI_HBT_SubhaloShell_t);
+  MPI_Type_free(&tmp); // Free intermediate unresized type.
   MPI_Type_commit(&MPI_HBT_SubhaloShell_t);
 }
 
