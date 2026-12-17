@@ -33,6 +33,10 @@ foreach(TEST_NAME
     test_neighbour_search
     test_multi_neighbour_search
     test_decide_host_id
+    test_so_reset
+    test_subhalo_shape
+    test_core_phasespace
+    test_empty_subhalo_unbind
   )
 
   add_executable(${TEST_NAME} ${TEST_NAME}.cpp $<TARGET_OBJECTS:hbtfuncs> $<TARGET_OBJECTS:testfuncs>)

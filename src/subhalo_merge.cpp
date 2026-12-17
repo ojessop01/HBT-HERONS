@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <iostream>
+#include <limits>
 #include <new>
 #include <omp.h>
 #include <unordered_set>
@@ -14,9 +15,17 @@
  * one. */
 float Subhalo_t::PhaseSpaceDistance(const Subhalo_t &ReferenceSubhalo)
 {
+  // Zero dispersion with zero offset gives 0 distance; non-zero offset is infinitely far, not NaN.
+  auto safe_ratio = [](float num, float denom) -> float {
+    if (denom > 0.f)
+      return num / denom;
+    return (num == 0.f) ? 0.f : std::numeric_limits<float>::infinity();
+  };
+
   float position_offset = PeriodicDistance(ReferenceSubhalo.CoreComovingPosition, CoreComovingPosition);
   float velocity_offset = Distance(ReferenceSubhalo.CorePhysicalVelocity, CorePhysicalVelocity);
-  float distance = position_offset / ReferenceSubhalo.CoreComovingSigmaR + velocity_offset / ReferenceSubhalo.CorePhysicalSigmaV;
+  float distance = safe_ratio(position_offset, ReferenceSubhalo.CoreComovingSigmaR) +
+                   safe_ratio(velocity_offset, ReferenceSubhalo.CorePhysicalSigmaV);
 
   // Symmetric version of the merging criterion. We compute the distance
   // if we reverse this subhalo and the reference subhalo and use the
@@ -24,7 +33,8 @@ float Subhalo_t::PhaseSpaceDistance(const Subhalo_t &ReferenceSubhalo)
   // dispersion so can't be handled this way.
   if (HBTConfig.MergerCriterionSymmetric && (Nbound > 1))
   {
-    float reverse_distance = position_offset / CoreComovingSigmaR + velocity_offset / CorePhysicalSigmaV;
+    float reverse_distance =
+      safe_ratio(position_offset, CoreComovingSigmaR) + safe_ratio(velocity_offset, CorePhysicalSigmaV);
     distance = std::min(distance, reverse_distance);
   }
   return distance;
@@ -125,11 +135,13 @@ void Subhalo_t::GetCorePhaseSpaceProperties()
   /* How many particles we will use */
   HBTInt CoreSize = GetCoreSize();
 
-  // Use first particle as reference point for box wrap
-  std::vector<double> origin(3, 0);
-  if (HBTConfig.PeriodicBoundaryOn)
-    for (int j = 0; j < 3; j++)
-      origin[j] = Particles[0].ComovingPosition[j];
+  // Shift both positions and velocities to particle 0 to avoid catastrophic cancellation in variances.
+  std::vector<double> origin(3, 0), vel_origin(3, 0);
+  for (int j = 0; j < 3; j++)
+  {
+    origin[j] = Particles[0].ComovingPosition[j];
+    vel_origin[j] = Particles[0].PhysicalVelocity[j];
+  }
 
   // Might need to make two passes through the particles
   for (int pass_nr = 0; pass_nr < 2; pass_nr += 1)
@@ -148,16 +160,16 @@ void Subhalo_t::GetCorePhaseSpaceProperties()
 
         for (int dim = 0; dim < 3; dim++)
         {
-          /* Handle position and PCB, if required */
-          double dx = Particles[i].ComovingPosition[dim];
+          /* Handle position and PBC, if required */
+          double dx = Particles[i].ComovingPosition[dim] - origin[dim];
           if (HBTConfig.PeriodicBoundaryOn)
-            dx = NEAREST(dx - origin[dim]);
+            dx = NEAREST(dx);
 
           pos[dim] += m * dx;
           pos2[dim] += m * dx * dx;
 
-          /* Handle velocity */
-          double dv = Particles[i].PhysicalVelocity[dim];
+          /* Handle velocity relative to reference to avoid cancellation */
+          double dv = Particles[i].PhysicalVelocity[dim] - vel_origin[dim];
           vel[dim] += m * dv;
           vel2[dim] += m * dv * dv;
         }
@@ -173,23 +185,23 @@ void Subhalo_t::GetCorePhaseSpaceProperties()
 
   for (int dim = 0; dim < 3; dim++)
   {
-    pos[dim] /= msum;
-    pos2[dim] /= msum;
-    CoreComovingPosition[dim] = pos[dim];
-
-    if (HBTConfig.PeriodicBoundaryOn)
-      CoreComovingPosition[dim] += origin[dim];
-
+    if (msum > 0.)
+    {
+      pos[dim] /= msum;
+      pos2[dim] /= msum;
+      vel[dim] /= msum;
+      vel2[dim] /= msum;
+    }
+    CoreComovingPosition[dim] = pos[dim] + origin[dim];
     pos2[dim] -= pos[dim] * pos[dim];
 
-    vel[dim] /= msum;
-    vel2[dim] /= msum;
-    CorePhysicalVelocity[dim] = vel[dim];
+    CorePhysicalVelocity[dim] = vel[dim] + vel_origin[dim];
     vel2[dim] -= vel[dim] * vel[dim];
   }
 
-  CoreComovingSigmaR = sqrt(pos2[0] + pos2[1] + pos2[2]);
-  CorePhysicalSigmaV = sqrt(vel2[0] + vel2[1] + vel2[2]);
+  // Clamp tiny negative floating-point rounding residuals before sqrt.
+  CoreComovingSigmaR = sqrt(std::max(0.0, pos2[0] + pos2[1] + pos2[2]));
+  CorePhysicalSigmaV = sqrt(std::max(0.0, vel2[0] + vel2[1] + vel2[2]));
 }
 
 void Subhalo_t::MergeTo(Subhalo_t &host)
