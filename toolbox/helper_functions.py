@@ -317,4 +317,9 @@ def match_single_track(original_catalogue_reader, new_catalogue_reader, original
     match_mask = (subs_new['HostHaloId'] == formation_host) & (subs_new['SnapshotOfBirth'] == formation_snapshot)
     new_track_id = subs_new['TrackId'][match_mask]
 
+    if len(new_track_id) != 1:
+        raise LookupError(
+            f"Expected one new track in host {formation_host} at snapshot "
+            f"{formation_snapshot}, found {len(new_track_id)}"
+        )
     return int(new_track_id[0])
