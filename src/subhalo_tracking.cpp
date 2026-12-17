@@ -320,7 +320,8 @@ HBTInt DecideLocalHostId(std::vector<HBTInt>::const_iterator particle_hosts)
 
   for (auto candidate : CandidateHosts)
   {
-    if (candidate.second > MaximumScore)
+    // Break equal-score ties by smaller HostId so the choice does not depend on unordered_map order.
+    if (candidate.second > MaximumScore || (candidate.second == MaximumScore && candidate.first < HostId))
     {
       HostId = candidate.first;
       MaximumScore = candidate.second;
@@ -1529,9 +1530,11 @@ void SubhaloSnapshot_t::UpdateTracks(MpiWorker_t &world, const HaloSnapshot_t &h
 #endif
     Subhalos[i].CalculateShape();
 
-    for (int j = 0; j < 3; j++)
-      Subhalos[i].ComovingAveragePosition[j] =
-        position_modulus(Subhalos[i].ComovingAveragePosition[j], HBTConfig.BoxSize);
+    // Only fold the average position into [0, BoxSize) for periodic volumes.
+    if (HBTConfig.PeriodicBoundaryOn)
+      for (int j = 0; j < 3; j++)
+        Subhalos[i].ComovingAveragePosition[j] =
+          position_modulus(Subhalos[i].ComovingAveragePosition[j], HBTConfig.BoxSize);
   }
 }
 

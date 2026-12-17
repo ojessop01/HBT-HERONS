@@ -32,8 +32,9 @@ union TreeCell_t {
   HBTInt sons[8]; /*!< temporary pointers to daughter nodes */
   struct
   {
-    HBTReal s[3];    /*!< center of mass of node (gravity tree); geocenter for geotree*/
-    HBTReal len;     /*!< sidelength of treenode */
+    // Keep node bounds in double so deep subdivision in large boxes does not lose precision under HBT_REAL8=OFF.
+    double s[3];     /*!< center of mass of node (gravity tree); geocenter for geotree*/
+    double len;      /*!< sidelength of treenode */
     T mass;          /*!< mass of node (gravity tree); counts of particles for geotree */
     HBTInt sibling;  /*!< this gives the next node in the walk in case the current node can be used */
     HBTInt nextnode; /*!< this gives the next node in case the current node needs to be opened */
