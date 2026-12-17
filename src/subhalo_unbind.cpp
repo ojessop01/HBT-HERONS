@@ -295,7 +295,7 @@ public:
 
   /* Finds the factor by which the mass of particles need to be multiplied after
    * subsampling, to ensure mass conservation. */
-  std::vector<HBTReal> GetMassUpscaleFactor(const HBTInt &Nlast, const HBTReal &Mlast, const HBTInt &MaxSampleSize, const HBTInt &Nunsample)
+  std::vector<HBTReal> GetMassUpscaleFactor(const HBTInt &Nlast, const HBTInt &MaxSampleSize, const HBTInt &Nunsample)
   {
     ResetMassUpscaleFactor(); /* To get true particle mass */
 
@@ -385,12 +385,12 @@ public:
       return Nlast;
 
 #ifdef DM_ONLY
-    MassUpscaleFactor = GetMassUpscaleFactor(Nlast, Mlast, MaxSampleSize, Nunsample);
+    MassUpscaleFactor = GetMassUpscaleFactor(Nlast, MaxSampleSize, Nunsample);
 #else
     if(HBTConfig.PotentialEstimateUpscaleMassesPerType)
       MassUpscaleFactor = GetMassUpscaleFactorPerParticleType(Nlast, Mlast, MaxSampleSize, Nunsample);
     else
-      MassUpscaleFactor = GetMassUpscaleFactor(Nlast, Mlast, MaxSampleSize, Nunsample);
+      MassUpscaleFactor = GetMassUpscaleFactor(Nlast, MaxSampleSize, Nunsample);
 #endif
 
     return MaxSampleSize + Nunsample;
