@@ -471,9 +471,9 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
     }
   }
   writeHDFmatrix(file, vl.data(), "SubhaloParticles", ndim, dim_sub, H5T_HBTIntArr);
-  H5Tclose(H5T_HBTIntArr); // Release vlen datatype handle allocated above.
 
   writeHDFmatrix(file, Subhalos.data(), "Subhalos", ndim, dim_sub, H5T_SubhaloInMem, H5T_SubhaloInDisk);
+  H5Tclose(H5T_HBTIntArr);
 
   H5Fclose(file);
 }

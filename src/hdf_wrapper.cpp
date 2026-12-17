@@ -32,17 +32,24 @@ void writeStringAttribute(hid_t handle, const char *buf, const char *attr_name)
     H5Adelete(handle, attr_name);
 
   hid_t atype = H5Tcopy(H5T_C_S1);
-  herr_t status = H5Tset_size(atype, strlen(buf));
+  if (atype < 0 || H5Tset_size(atype, *buf ? strlen(buf) : 1) < 0)
+  {
+    if (atype >= 0)
+      H5Tclose(atype);
+    throw std::runtime_error("Cannot create string datatype for " + std::string(attr_name));
+  }
 
   hid_t hdf5_dataspace = H5Screate(H5S_SCALAR);
   hid_t hdf5_attribute = H5Acreate(handle, attr_name, atype, hdf5_dataspace, H5P_DEFAULT, H5P_DEFAULT);
 
-  status = H5Awrite(hdf5_attribute, atype, buf);
+  herr_t status = H5Awrite(hdf5_attribute, atype, buf);
 
   // Preserve any H5Awrite error across handle closes, and close the copied datatype handle.
   herr_t close_attr = H5Aclose(hdf5_attribute);
   herr_t close_space = H5Sclose(hdf5_dataspace);
-  H5Tclose(atype);
+  herr_t close_type = H5Tclose(atype);
+  if (status >= 0 && close_type < 0)
+    status = close_type;
   if (status >= 0 && close_attr < 0)
     status = close_attr;
   if (status >= 0 && close_space < 0)
