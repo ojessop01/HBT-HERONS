@@ -9,6 +9,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <stdexcept>
 #include <typeinfo>
 
 #include "../../halo.h"
@@ -421,8 +422,8 @@ void Load(MpiWorker_t &world, int SnapshotId, std::vector<Halo_t> &Halos)
     // Keep CompileOffsets outside assert() so Release builds (-DNDEBUG) still recompute offsets.
     HBTInt npart_compiled =
       CompileOffsets(HaloLenBuffer, HaloOffsetBuffer); // the offsets in the group file may not always be correct. recompile.
-    assert(npart_compiled == Nparticles);
-    (void)npart_compiled;
+    if (npart_compiled != Nparticles)
+      throw std::runtime_error("GADGET group lengths disagree with the particle count");
     HaloOffsetBuffer.push_back(Nparticles); // end offset
     alltasks.resize(world.size());
     int nworkers = world.size();
