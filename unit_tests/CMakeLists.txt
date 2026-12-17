@@ -54,6 +54,7 @@ foreach(TEST_NAME
     test_locate_ids_unique
     test_locate_ids_random
     test_mergertree
+    test_particle_output
     test_myalltoall
   )
 
