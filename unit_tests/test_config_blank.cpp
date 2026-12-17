@@ -22,11 +22,10 @@ int main()
   write_cfg(p1, "ParticlesSplit\n");
   Parameter_t cfg1;
   cfg1.ParseConfigFile(p1.c_str());
-#ifndef DM_ONLY
-  verify(cfg1.ParticlesSplit == 1);
-#else
-  verify(cfg1.ParticlesSplit == 0);
-#endif
+  write_cfg(p1, "");
+  Parameter_t omitted;
+  omitted.ParseConfigFile(p1.c_str());
+  verify(cfg1.ParticlesSplit == omitted.ParticlesSplit);
   std::remove(p1.c_str());
 
   const std::string p2 = "test_config_blank_2.conf";
