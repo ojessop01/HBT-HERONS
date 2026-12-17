@@ -145,7 +145,10 @@ def load_snapshot(file_path):
         its ParticleID, its progenitor ParticleID and the binary split tree.
     '''
 
-    file =  phdf5.MultiFile(file_path, file_nr_attr=("Header","NumFilesPerSnapshot"), comm=comm)
+    if "{file_nr}" in file_path:
+        file = phdf5.MultiFile(file_path, file_nr_attr=("Header", "NumFilesPerSnapshot"), comm=comm)
+    else:
+        file = phdf5.MultiFile([file_path], comm=comm)
 
     # Lists that will hold the split information for all eligible particle types
     # (gas, stars, black holes).
@@ -154,22 +157,11 @@ def load_snapshot(file_path):
     split_progenitors = []
     split_particle_ids = []
 
-    # Discover which eligible types exist in file 0 (early snapshots may lack stars/BHs).
-    if comm_rank == 0:
-        with h5py.File(file_path.format(file_nr=0), "r") as f0:
-            present_types = [
-                pt for pt in [0, 4, 5]
-                if f"PartType{pt}" in f0 and "SplitCounts" in f0[f"PartType{pt}"]
-            ]
-    else:
-        present_types = None
-    present_types = comm.bcast(present_types, root=0)
-
-    # Iterate over all present particle types that could have been split.
-    for particle_type in present_types:
-
-        # Load information from the snapshot
+    # MultiFile skips missing datasets and returns None if absent on every rank.
+    for particle_type in (0, 4, 5):
         counts = file.read(f"PartType{particle_type}/SplitCounts")
+        if counts is None:
+            continue
         trees = file.read(f"PartType{particle_type}/SplitTrees")
         particle_ids = file.read(f"PartType{particle_type}/ParticleIDs")
         progenitor_ids = file.read(f"PartType{particle_type}/ProgenitorParticleIDs")
@@ -642,24 +634,6 @@ def generate_split_file(path_to_config, snapshot_index, path_to_split_log_files)
         return
 
     #==========================================================================
-    # Load information for particles which overflowed split tree
-    #==========================================================================
-    # Skip loading overflow logs when no log directory was supplied, and inspect any present SplitTrees type.
-    overflow_data = None
-    if path_to_split_log_files is not None:
-        if comm_rank == 0:
-            ref_snapshot_path = generate_path_to_snapshot(config, snapshot_index)
-            with h5py.File(ref_snapshot_path.format(file_nr=0), 'r') as file:
-                tree_size = next(
-                    (file[f'PartType{pt}/SplitTrees'].dtype.itemsize * 8
-                     for pt in [0, 4, 5] if f'PartType{pt}' in file and 'SplitTrees' in file[f'PartType{pt}']),
-                    None,
-                )
-            if tree_size is not None:
-                overflow_data = load_overflow_data(path_to_split_log_files, tree_size)
-        overflow_data = comm.bcast(overflow_data, root=0)
-
-    #==========================================================================
     # Load data for snapshot N.
     #==========================================================================
     if comm_rank == 0:
@@ -668,7 +642,6 @@ def generate_split_file(path_to_config, snapshot_index, path_to_split_log_files)
     # Load the data
     new_snapshot_path = generate_path_to_snapshot(config, snapshot_index)
     new_data = load_snapshot(new_snapshot_path)
-
     # Get how many particles that have been split exist in current snapshot
     total_number_splits = comm.allreduce(len(new_data["counts"]))
 
@@ -680,6 +653,13 @@ def generate_split_file(path_to_config, snapshot_index, path_to_split_log_files)
         return
 
     #==========================================================================
+    overflow_data = None
+    if path_to_split_log_files is not None:
+        # Use the actual loaded tree dtype, including types absent from file zero.
+        if comm_rank == 0:
+            overflow_data = load_overflow_data(path_to_split_log_files, new_data["trees"].dtype.itemsize * 8)
+        overflow_data = comm.bcast(overflow_data, root=0)
+
     # Load data for snapshot N - 1.
     #==========================================================================
     if comm_rank == 0:
