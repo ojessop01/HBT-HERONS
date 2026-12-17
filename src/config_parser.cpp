@@ -38,7 +38,14 @@ bool Parameter_t::TrySingleValueParameter(std::string ParameterName, std::string
 #define TrySetPar(var)                                                                                                 \
   if (ParameterName == #var)                                                                                           \
   {                                                                                                                    \
-    ParameterValue >> var;                                                                                             \
+    /* Leave the default intact if the value is blank; reject non-empty malformed tokens. */                           \
+    ParameterValue >> std::ws;                                                                                         \
+    if (!ParameterValue.eof())                                                                                         \
+    {                                                                                                                  \
+      ParameterValue >> var;                                                                                           \
+      if (ParameterValue.fail())                                                                                       \
+        throw std::runtime_error("Could not read the value of configuration entry: " + ParameterName);                 \
+    }                                                                                                                  \
     return true; /* Signals to not continue looking for matching parameter names */                                    \
   }
 
@@ -83,8 +90,15 @@ bool Parameter_t::TrySingleValueParameter(std::string ParameterName, std::string
 
   if (ParameterName == "GroupParticleIdMask")
   {
-    ParameterValue >> std::hex >> GroupParticleIdMask >> std::dec;
-    std::cout << "GroupParticleIdMask = " << std::hex << GroupParticleIdMask << std::dec << std::endl;
+    // Leave the default mask intact if blank; reject non-empty malformed hex values.
+    ParameterValue >> std::ws;
+    if (!ParameterValue.eof())
+    {
+      ParameterValue >> std::hex >> GroupParticleIdMask >> std::dec;
+      if (ParameterValue.fail())
+        throw std::runtime_error("Could not read the value of configuration entry: " + ParameterName);
+      std::cout << "GroupParticleIdMask = " << std::hex << GroupParticleIdMask << std::dec << std::endl;
+    }
     return true;
   }
 

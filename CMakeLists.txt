@@ -48,12 +48,13 @@ if(HBT_USE_OPENMP)
     add_compile_options(${OpenMP_CXX_FLAGS})
     link_libraries(${OpenMP_CXX_FLAGS})
   else(OPENMP_FOUND)
-    error("Unable to find OpenMP flag for this compiler")
+    message(FATAL_ERROR "Unable to find OpenMP flag for this compiler")
   endif(OPENMP_FOUND)
 else(HBT_USE_OPENMP)
   if ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "Intel")
     # Suppress warnings about unrecognised '#pragma omp' from Intel compiler
-    add_compile_options("-diag-disable 3180")
+    # Pass as two tokens so CMake does not quote "-diag-disable 3180" into one argument.
+    add_compile_options(-diag-disable 3180)
   endif("${CMAKE_CXX_COMPILER_ID}" STREQUAL "Intel")
 endif(HBT_USE_OPENMP)
 
@@ -144,11 +145,23 @@ set(HBT_MPI_TEST_FLAGS "" CACHE STRING "Extra mpiexec flags to use for unit test
 #
 set(HAVE_GIT 0)
 find_package(Git)
-if(GIT_FOUND)
-  if(EXISTS ${CMAKE_SOURCE_DIR}/.git)
+if(GIT_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
+  # Resolve the real git dir via rev-parse so worktrees and submodules (where .git is a file) work.
+  execute_process(
+    COMMAND ${GIT_EXECUTABLE} rev-parse --git-dir
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    OUTPUT_VARIABLE HBT_GIT_DIR
+    RESULT_VARIABLE HBT_GIT_RESULT
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+  )
+  if(HBT_GIT_RESULT EQUAL 0)
+    if(NOT IS_ABSOLUTE "${HBT_GIT_DIR}")
+      get_filename_component(HBT_GIT_DIR "${CMAKE_SOURCE_DIR}/${HBT_GIT_DIR}" ABSOLUTE)
+    endif()
     set(HAVE_GIT 1)
-  endif(EXISTS ${CMAKE_SOURCE_DIR}/.git)
-endif(GIT_FOUND)
+  endif()
+endif()
 set(STORE_REVISION_INFO ${HAVE_GIT} CACHE BOOL "Whether to output git revision info")
 
 #
@@ -158,11 +171,18 @@ set(STORE_REVISION_INFO ${HAVE_GIT} CACHE BOOL "Whether to output git revision i
 if(STORE_REVISION_INFO)
   set(GIT_VERSION_INFO_FILE ${CMAKE_BINARY_DIR}/git_version_info.c)
   configure_file(${CMAKE_SOURCE_DIR}/git_version_info.sh.in ${CMAKE_BINARY_DIR}/git_version_info.sh @ONLY)
+  set(HBT_GIT_DEPENDS)
+  if(EXISTS "${HBT_GIT_DIR}/HEAD")
+    list(APPEND HBT_GIT_DEPENDS "${HBT_GIT_DIR}/HEAD")
+  endif()
+  if(EXISTS "${HBT_GIT_DIR}/index")
+    list(APPEND HBT_GIT_DEPENDS "${HBT_GIT_DIR}/index")
+  endif()
   add_custom_command(
     OUTPUT ${GIT_VERSION_INFO_FILE}
     COMMAND /bin/sh ${CMAKE_BINARY_DIR}/git_version_info.sh > ${GIT_VERSION_INFO_FILE}
     DEPENDS HBT.cpp ${HBT_SRC} ${CMAKE_BINARY_DIR}/git_version_info.sh CMakeLists.txt
-            ${CMAKE_SOURCE_DIR}/.git/HEAD ${CMAKE_SOURCE_DIR}/.git/index
+            ${HBT_GIT_DEPENDS}
     WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
   )
   add_definitions(-DHAVE_GIT)
