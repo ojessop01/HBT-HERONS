@@ -348,6 +348,9 @@ class HBTReader:
             after it was first resolved. It has the same order as the input TrackId.
         """
 
+        if np.size(TrackId) == 0:
+            return []
+
         # Pick the latest available snapshot <= snap_max (snap_max itself may not exist in SnapshotIdList).
         if snap_max is not None:
             valid_snaps = self.SnapshotIdList[self.SnapshotIdList <= snap_max]
