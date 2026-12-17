@@ -60,8 +60,10 @@ void create_SwiftSimHeader_MPI_type(MPI_Datatype &dtype)
 #undef RegisterAttr
   assert(i <= NumAttr);
 
-  MPI_Type_create_struct(i, blockcounts, offsets, oldtypes, &dtype);
-  MPI_Type_create_resized(dtype, (MPI_Aint)0, extent, &dtype);
+  MPI_Datatype tmp;
+  MPI_Type_create_struct(i, blockcounts, offsets, oldtypes, &tmp);
+  MPI_Type_create_resized(tmp, (MPI_Aint)0, extent, &dtype);
+  MPI_Type_free(&tmp); // Free intermediate unresized type.
   MPI_Type_commit(&dtype);
 #undef NumAttr
 }
@@ -1078,7 +1080,10 @@ void SwiftSimReader_t::ReadParticleSplits(std::unordered_map<HBTInt, HBTInt> &Pa
   HBTInt NumberSplits = 0;
   ReadAttribute(file, "SplitInformation", "NumberSplits", H5T_HBTInt, &NumberSplits);
   if (NumberSplits == 0)
+  {
+    H5Fclose(file); // Close file before early return.
     return;
+  }
 
   /* Open the HDF5 group */
   std::stringstream grpname;
@@ -1096,6 +1101,7 @@ void SwiftSimReader_t::ReadParticleSplits(std::unordered_map<HBTInt, HBTInt> &Pa
   for (std::size_t i = 0; i < NumberSplits; ++i)
     ParticleSplitMap[SplitKeys[i]] = SplitValues[i];
 
-  /* Close the file */
+  /* Close the group and file */
+  H5Gclose(split_data);
   H5Fclose(file);
 }

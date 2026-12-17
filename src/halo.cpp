@@ -43,9 +43,11 @@ void create_MPI_Halo_Id_type(MPI_Datatype &MPI_HBTHalo_Id_t)
 #undef RegisterAttr
   assert(i == NumAttr);
 
+  MPI_Datatype tmp;
   MPI_Type_create_struct(i, blockcounts, offsets, oldtypes,
-                         &MPI_HBTHalo_Id_t); // some padding is added automatically by MPI as well
-  MPI_Type_create_resized(MPI_HBTHalo_Id_t, (MPI_Aint)0, extent, &MPI_HBTHalo_Id_t);
+                         &tmp); // some padding is added automatically by MPI as well
+  MPI_Type_create_resized(tmp, (MPI_Aint)0, extent, &MPI_HBTHalo_Id_t);
+  MPI_Type_free(&tmp); // Free intermediate unresized type.
   MPI_Type_commit(&MPI_HBTHalo_Id_t);
 #undef NumAttr
 }
