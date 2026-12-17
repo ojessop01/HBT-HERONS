@@ -281,7 +281,9 @@ class HBTReader:
                 offsets = subfile['Subhalos/ParticleOffset'][:]
                 particle_ids = subfile['Particles/ParticleIDs'][:]
 
-            # Return one array per subhalo, as for the unsorted catalogues
+            # Return an empty object array when the snapshot has zero subhaloes (np.split would return 1 empty chunk).
+            if len(offsets) == 0:
+                return np.empty(0, dtype=object)
             subhalo_particles = np.empty(len(offsets), dtype=object)
             for i, ids in enumerate(np.split(particle_ids, offsets[1:])):
                 subhalo_particles[i] = ids
@@ -314,6 +316,9 @@ class HBTReader:
                 # Load everything
                 subhalo_particles.append(subfile[key_to_load][:])
 
+        # np.hstack raises ValueError on an empty list when all subfiles have zero subhaloes.
+        if len(subhalo_particles) == 0:
+            return np.empty(0, dtype=object)
         subhalo_particles = np.hstack(subhalo_particles)
 
         return subhalo_particles
@@ -343,8 +348,17 @@ class HBTReader:
             after it was first resolved. It has the same order as the input TrackId.
         """
 
-        # Use snap_max as the reference snapshot for birth time and halo selection.
-        ref_snap = snap_max if snap_max is not None else self.SnapshotIdList.max()
+        if np.size(TrackId) == 0:
+            return []
+
+        # Pick the latest available snapshot <= snap_max (snap_max itself may not exist in SnapshotIdList).
+        if snap_max is not None:
+            valid_snaps = self.SnapshotIdList[self.SnapshotIdList <= snap_max]
+            if len(valid_snaps) == 0:
+                raise ValueError(f"No available snapshots with snapshot number <= {snap_max}.")
+            ref_snap = valid_snaps.max()
+        else:
+            ref_snap = self.SnapshotIdList.max()
 
         # Only load information from when the subhalo was resolved. We try using
         # the old and new dataset name for backwards compatibility.
@@ -489,6 +503,8 @@ class HBTReader:
             # We start a queue with the request TrackId, and keep on adding and
             # removing subhaloes until we do not need to find the progenitors of
             # any other.
+            # Track visited IDs so a cycle in the merger graph cannot cause an infinite loop.
+            visited = {TrackId}
             queue = [TrackId]
             while len(queue) > 0:
 
@@ -497,10 +513,13 @@ class HBTReader:
 
                 # Get the progenitors of the current TrackId.
                 current_TrackId_progenitors = self.GetAllProgenitors(current_TrackId, only_direct_progenitors=True).tolist()
-                all_progenitors.extend(current_TrackId_progenitors)
-                queue.extend(current_TrackId_progenitors)
+                for prog in current_TrackId_progenitors:
+                    if prog not in visited:
+                        visited.add(prog)
+                        all_progenitors.append(prog)
+                        queue.append(prog)
 
-            return np.sort(np.asarray(all_progenitors))
+            return np.sort(np.asarray(all_progenitors, dtype=int))
 
     #===========================================================================
     # Scale factor handling.
@@ -519,7 +538,8 @@ class HBTReader:
         float
             The scale factor of the snapshot.
         """
-        return h5py.File(self.GetFileName(snap_nr), 'r')['Cosmology/ScaleFactor'][0]
+        with h5py.File(self.GetFileName(snap_nr), 'r') as file:
+            return file['Cosmology/ScaleFactor'][0]
 
     def GetScaleFactorDict(self):
         """
@@ -546,7 +566,8 @@ class HBTReader:
             Mass units of the catalogue outputs, in Msun/h.
         """
         if self.mass_units is None:
-            self.mass_units = h5py.File(self.GetFileName(self.SnapshotIdList[0]), 'r')['Units/MassInMsunh'][0]
+            with h5py.File(self.GetFileName(self.SnapshotIdList[0]), 'r') as file:
+                self.mass_units = file['Units/MassInMsunh'][0]
         return self.mass_units
 
     def GetLengthUnits_Mpch(self):
@@ -559,7 +580,8 @@ class HBTReader:
             Length units of the catalogue outputs, in Mpc/h.
         """
         if self.length_units is None:
-            self.length_units = h5py.File(self.GetFileName(self.SnapshotIdList[0]), 'r')['Units/LengthInMpch'][0]
+            with h5py.File(self.GetFileName(self.SnapshotIdList[0]), 'r') as file:
+                self.length_units = file['Units/LengthInMpch'][0]
         return self.length_units
 
     def GetVelocityUnits_kms(self):
@@ -572,7 +594,8 @@ class HBTReader:
             Velocity units of the catalogue outputs, in km/s.
         """
         if self.velocity_units is None:
-            self.velocity_units = h5py.File(self.GetFileName(self.SnapshotIdList[0]), 'r')['Units/VelInKmS'][0]
+            with h5py.File(self.GetFileName(self.SnapshotIdList[0]), 'r') as file:
+                self.velocity_units = file['Units/VelInKmS'][0]
         return self.velocity_units
 
     #===========================================================================
@@ -608,7 +631,12 @@ class HBTReader:
 
         # We fill entries with a dummy value, which will be used if the requested TrackId does
         # not exist in the current output.
-        SubhaloIndex = np.full(len(np.array(TrackId, ndmin=1)), current_TrackIds.max() + 1, dtype=int)
+        # Guard empty snapshots where current_TrackIds.max() would raise ValueError.
+        dummy_index = int(current_TrackIds.max()) + 1 if len(current_TrackIds) > 0 else 0
+        SubhaloIndex = np.full(len(np.array(TrackId, ndmin=1)), dummy_index, dtype=int)
+
+        if len(current_TrackIds) == 0 or len(SubhaloIndex) == 0:
+            return SubhaloIndex
 
         # The intersection returns a sorted array of the requested TrackId(s) that are present in the snapshot,
         # but we want to keep the requested ordering.
@@ -744,7 +772,11 @@ class HBTReader:
             snap_nr = self.SnapshotIdList.max()
 
         total_number_subhaloes = self.GetNumberOfSubhalos(snap_nr)
-        if subhalo_index is not None and error_on_missing_subhalo and subhalo_index.max() >= total_number_subhaloes:
+        # Guard empty arrays (for .max()/.min()) and reject negative indices so they do not wrap around.
+        if subhalo_index is not None and len(subhalo_index) > 0 and error_on_missing_subhalo:
+            if subhalo_index.min() < 0:
+                raise ValueError(f"Requested subhalo_index ({subhalo_index.min()}) cannot be negative.")
+            if subhalo_index.max() >= total_number_subhaloes:
                 raise ValueError(f"Largest requested subhalo_index ({subhalo_index.max()}) is larger than the number of existing subhaloes ({total_number_subhaloes})")
 
         # Handle defaults, and list inputs
@@ -773,7 +805,7 @@ class HBTReader:
             # This ensures we only iterate over the subfiles that contain the
             # requested subhalo entries. If we are loading everything, this will
             # never trigger.
-            if subfile_offset > subhalo_index.max() if subhalo_index is not None else False:
+            if subhalo_index is not None and (len(subhalo_index) == 0 or subfile_offset > subhalo_index.max()):
                 break
 
             with h5py.File(self.GetFileName(snap_nr, subfile_nr), 'r') as subfile:
@@ -790,9 +822,10 @@ class HBTReader:
                     # subfile.
                     present_subhalo_index_mask = (subhalo_index >= subfile_offset) & (subhalo_index < subfile_offset + number_subhaloes)
 
-                    # Load into the entries we want if we have any to load
-                    for property in properties:
-                        subhaloes_data[property][present_subhalo_index_mask] = subfile['Subhalos'][property][subhalo_index[present_subhalo_index_mask] - subfile_offset]
+                    # Skip HDF5 reads when this subfile contains none of the requested indices.
+                    if np.any(present_subhalo_index_mask):
+                        for property in properties:
+                            subhaloes_data[property][present_subhalo_index_mask] = subfile['Subhalos'][property][subhalo_index[present_subhalo_index_mask] - subfile_offset]
 
                 else: # Load everything
                     for property in properties:
@@ -842,7 +875,11 @@ class HBTReader:
             snap_nr = self.SnapshotIdList.max()
 
         total_number_subhaloes = self.GetNumberOfSubhalos(snap_nr)
-        if TrackId is not None and error_on_missing_subhalo and TrackId.max() >= total_number_subhaloes:
+        # Guard empty arrays (for .max()/.min()) and reject negative TrackIds so they do not wrap around.
+        if TrackId is not None and len(TrackId) > 0 and error_on_missing_subhalo:
+            if TrackId.min() < 0:
+                raise ValueError(f"Requested TrackId ({TrackId.min()}) cannot be negative.")
+            if TrackId.max() >= total_number_subhaloes:
                 raise ValueError(f"Largest requested TrackId ({TrackId.max()}) is larger than the number of existing subhaloes ({total_number_subhaloes})")
 
         with h5py.File(self.GetFileName(snap_nr), 'r') as catalogue_file:
@@ -857,11 +894,16 @@ class HBTReader:
             subhaloes_dtype = generate_custom_array_dtypes(catalogue_file['Subhalos'], properties)
             subhaloes_data  = np.full(len(TrackId) if TrackId is not None else total_number_subhaloes, -9999, dtype=subhaloes_dtype)
 
+            # Mask out both negative and out-of-range TrackIds when error_on_missing_subhalo is False.
+            if TrackId is not None:
+                valid_mask = (TrackId >= 0) & (TrackId < total_number_subhaloes)
+                valid_ids = TrackId[valid_mask]
+
             for property in properties:
                 if TrackId is None:
                     subhaloes_data[property] = catalogue_file[f"Subhalos/{property}"][()]
-                else:
-                    subhaloes_data[property][TrackId < total_number_subhaloes] = catalogue_file[f"Subhalos/{property}"][TrackId[TrackId < total_number_subhaloes]]
+                elif len(valid_ids) > 0:
+                    subhaloes_data[property][valid_mask] = catalogue_file[f"Subhalos/{property}"][valid_ids]
 
         return subhaloes_data
 
