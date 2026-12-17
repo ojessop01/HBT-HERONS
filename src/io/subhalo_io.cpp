@@ -411,7 +411,7 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
   }
 
   // Separate memory (HBTInt) and file datatypes so UNSIGNED_LONG_ID_OUTPUT works under HBT_INT8=OFF.
-  hid_t H5T_HBTIntArrInMem = H5Tvlen_create(H5T_HBTInt);
+  hid_t H5T_HBTIntArr = H5Tvlen_create(H5T_HBTInt);
 #ifdef UNSIGNED_LONG_ID_OUTPUT
   hid_t H5T_HBTIntArrInDisk = H5Tvlen_create(
     H5T_NATIVE_ULONG); // this does not affect anything inside the code, but the presentation in the hdf file
@@ -424,7 +424,7 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
     vl[i].len = Subhalos[i].NestedSubhalos.size();
     vl[i].p = Subhalos[i].NestedSubhalos.data();
   }
-  writeHDFmatrix(file, vl.data(), "NestedSubhalos", ndim, dim_sub, H5T_HBTIntArrInMem, H5T_HBTIntArrInDisk);
+  writeHDFmatrix(file, vl.data(), "NestedSubhalos", ndim, dim_sub, H5T_HBTIntArr, H5T_HBTIntArrInDisk);
   H5LTset_attribute_string(file, "/NestedSubhalos", "Comment",
                            "List of the TrackIds of first-level sub-subhaloes within each subhalo.");
 
@@ -474,11 +474,11 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
         IdBuffer.push_back(p.Id);
     }
   }
-  writeHDFmatrix(file, vl.data(), "SubhaloParticles", ndim, dim_sub, H5T_HBTIntArrInMem, H5T_HBTIntArrInDisk);
-  H5Tclose(H5T_HBTIntArrInMem);
+  writeHDFmatrix(file, vl.data(), "SubhaloParticles", ndim, dim_sub, H5T_HBTIntArr, H5T_HBTIntArrInDisk);
   H5Tclose(H5T_HBTIntArrInDisk);
 
   writeHDFmatrix(file, Subhalos.data(), "Subhalos", ndim, dim_sub, H5T_SubhaloInMem, H5T_SubhaloInDisk);
+  H5Tclose(H5T_HBTIntArr);
 
   H5Fclose(file);
 }
@@ -496,7 +496,7 @@ void SubhaloSnapshot_t::WriteSourceSubfile(int iFile, int nfiles)
   writeHDFmatrix(file, &SnapshotId, "SnapshotId", ndim, dim_atom, H5T_NATIVE_INT);
 
   // Separate memory (HBTInt) and file datatypes so UNSIGNED_LONG_ID_OUTPUT works under HBT_INT8=OFF.
-  hid_t H5T_HBTIntArrInMem = H5Tvlen_create(H5T_HBTInt);
+  hid_t H5T_HBTIntArr = H5Tvlen_create(H5T_HBTInt);
 #ifdef UNSIGNED_LONG_ID_OUTPUT
   hid_t H5T_HBTIntArrInDisk = H5Tvlen_create(
     H5T_NATIVE_ULONG); // this does not affect anything inside the code, but the presentation in the hdf file
@@ -524,9 +524,9 @@ void SubhaloSnapshot_t::WriteSourceSubfile(int iFile, int nfiles)
     }
   }
 
-  writeHDFmatrix(file, vl.data(), "SrchaloParticles", ndim, dim_sub, H5T_HBTIntArrInMem, H5T_HBTIntArrInDisk);
+  writeHDFmatrix(file, vl.data(), "SrchaloParticles", ndim, dim_sub, H5T_HBTIntArr, H5T_HBTIntArrInDisk);
 
   H5Fclose(file);
-  H5Tclose(H5T_HBTIntArrInMem);
+  H5Tclose(H5T_HBTIntArr);
   H5Tclose(H5T_HBTIntArrInDisk);
 }

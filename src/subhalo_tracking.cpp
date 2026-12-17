@@ -1005,6 +1005,12 @@ void SubhaloSnapshot_t::PurgeMostBoundParticles()
               copyHBTxyz(subhalo.ComovingMostBoundPosition, p.ComovingPosition);
               copyHBTxyz(subhalo.PhysicalMostBoundVelocity, p.GetPhysicalVelocity());
               std::swap(subhalo.Particles[0], p);
+              // The optional output arrays use the same ordering as the bound particles.
+              if (!subhalo.ParticleBindingEnergies.empty())
+                std::swap(subhalo.ParticleBindingEnergies[0], subhalo.ParticleBindingEnergies[k]);
+              if (!subhalo.ParticlePotentialEnergies.empty())
+                std::swap(subhalo.ParticlePotentialEnergies[0], subhalo.ParticlePotentialEnergies[k]);
+              subhalo.CountParticleTypes();
             }
             break;
           }
