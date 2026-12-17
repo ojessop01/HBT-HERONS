@@ -125,7 +125,7 @@ std::string Gadget4Reader_t::GetSnapshotFileName(int ifile)
 
 std::string Gadget4Reader_t::GetGroupFileName(int ifile)
 {
-  // SnapshotName is only populated when SnapshotNameList is used; fall back to SnapshotId otherwise.
+  // Keep all digits for snapshot numbers above 999.
   std::string snap_idname;
   if (HBTConfig.SnapshotNameList.empty())
   {
@@ -582,6 +582,9 @@ void Gadget4Reader_t::LoadHaloSizes(MpiWorker_t &world)
 
   world.SyncAtom(NumberGroupFiles, MPI_INT, root_node);
   world.SyncAtom(TotalNumberGroups, MPI_HBT_INT, root_node);
+  // Gatherv uses int counts and displacements. Check the global bound on every rank.
+  if (TotalNumberGroups > INT_MAX)
+    throw std::overflow_error("GADGET-4 group catalogue exceeds MPI_Gatherv displacement range");
   world.SyncContainer(NumberGroupsPerFile, MPI_HBT_INT, root_node);
   world.SyncContainer(OffsetGroupsPerFile, MPI_HBT_INT, root_node);
   world.SyncAtom(TotalNumberGroupParticles, MPI_HBT_INT, root_node);
@@ -668,7 +671,7 @@ void Gadget4Reader_t::LoadHaloSizes(MpiWorker_t &world)
    * each rank into the root rank. The information will eventually be used to
    * determine particle offsets per type. */
   /* Convert to int so MPI_Gather's send buffer matches MPI_INT (HBTInt may be 64-bit). */
-  assert(NumberGroupsInRank <= INT_MAX);
+
   int NumberGroupsInRankInt = static_cast<int>(NumberGroupsInRank);
   {
     std::vector<int> NumberHalosPerRank, OffsetHaloesPerRank;
@@ -802,7 +805,7 @@ struct HaloPartitioner_t
        * existing rank.
        * NOTE: The alternative is to trim HaloSizesOnProc to remove these haloes,
        * but we don't know a priori above which index all haloes have zero size. */
-      // Check iproc bounds first with short-circuit && so ProcOffsets[iproc] is never read out of bounds.
+      // Stop at the rank count without consulting the trailing sentinel.
       while (iproc < NumberRanks && ProcOffsets[iproc] <= HaloOffsets[ihalo])
       {
 
