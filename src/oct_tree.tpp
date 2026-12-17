@@ -1,3 +1,4 @@
+#include <cstdint>
 #include "mymath.h"
 #include "config_parser.h"
 
@@ -48,6 +49,11 @@ HBTInt OctTree_t<T>::Build(const Snapshot_t &snapshot, HBTInt num_part)
 
   /* create an empty  root node  */
   AppendCell();
+
+  // Per-tree PRNG state (xorshift64) so coincident-particle fallback is thread-safe under OpenMP.
+  uint64_t rng_state = 0x9e3779b97f4a7c15ULL ^ static_cast<uint64_t>(NumberOfParticles);
+  if (rng_state == 0)
+    rng_state = 1;
 
   for (i = 0; i < NumberOfParticles; i++) /* insert all  particles */
   {
@@ -105,15 +111,17 @@ HBTInt OctTree_t<T>::Build(const Snapshot_t &snapshot, HBTInt num_part)
         /*insert that subid into this new node*/
         // what if the two particles are too near?
         // unnecessary to divide too fine, just get rid of one by random insertion.
-        if (lenhalf < HBTConfig.TreeNodeResolutionHalf)
+        // Stop subdividing at or below the resolution floor so identical positions cannot loop endlessly.
+        if (lenhalf <= HBTConfig.TreeNodeResolutionHalf)
         {
           /* seems like we're dealing with particles
-           * at identical locations. randomize
-           * sub index (well below gravitational softening scale).
+           * at identical locations. pick a deterministic
+           * pseudo-random sub index (well below gravitational softening scale)
            * to introduce some ambiguity so that we don't get jammed!*/
-          sub = (HBTInt)(8.0 * drand48());
-          if (sub >= 8)
-            sub = 7;
+          rng_state ^= rng_state << 13;
+          rng_state ^= rng_state >> 7;
+          rng_state ^= rng_state << 17;
+          sub = static_cast<HBTInt>(rng_state & 7ULL);
           //~ fprintf(logfile,"len=%g Len=%g sub=%d  i=%d (%g|%g|%g)\n",
           //~ lenhalf*2, Len, sub, i, Snapshot->GetComovingPosition(i][0], Snapshot->GetComovingPosition(i][1],
           //Snapshot->GetComovingPosition(i][2]);
