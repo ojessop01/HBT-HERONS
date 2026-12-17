@@ -158,7 +158,7 @@ void SubhaloSnapshot_t::ReassignParticles(MpiWorker_t &world, HaloSnapshot_t &ha
                               break;
                             }
                         }
-                      // Only inspect neighbour_list[0] when the search actually returned a neighbour.
+                      // Only inspect neighbour_list.back() when the search actually returned a neighbour.
                       if(!found && !neighbour_list.empty())
                         {
                           // Current subhalo is not on the neighbour list, so we

@@ -463,7 +463,7 @@ void SubhaloSnapshot_t::WriteBoundSubfile(int iFile, int nfiles, HBTInt NumSubsA
     IdBuffer.reserve(NumberOfParticles);
     for (HBTInt i = 0; i < Subhalos.size(); i++)
     {
-      HBTInt start = IdBuffer.size();
+      const auto start = IdBuffer.size();
       for (auto &&p : Subhalos[i].Particles)
         IdBuffer.push_back(p.Id);
       vl[i].len = Subhalos[i].Nbound; // Save bound particles
@@ -508,7 +508,7 @@ void SubhaloSnapshot_t::WriteSourceSubfile(int iFile, int nfiles)
     IdBuffer.reserve(NumberOfParticles);
     for (HBTInt i = 0; i < Subhalos.size(); i++)
     {
-      HBTInt start = IdBuffer.size();
+      const auto start = IdBuffer.size();
       for (auto &&p : Subhalos[i].Particles)
         IdBuffer.push_back(p.Id);
       vl[i].len = Subhalos[i].Particles.size(); // Save all particles
