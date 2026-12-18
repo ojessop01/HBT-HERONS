@@ -34,40 +34,27 @@ def load_hbt_config(config_path):
         particle data is located, what are the output numbers to analyse,
         and where to save the information.
     '''
-    config = {}
+    config = {'MinSnapshotIndex': 0}
 
-    # If we find a relevant configuration parameter whose value is specified,
-    # i.e. has a value after its name, we store it.
+    # Parse relevant parameters, stripping '#' and '[' comments to match HBT-HERONS.
+    int_keys = {'MinSnapshotIndex', 'MaxSnapshotIndex'}
+    str_keys = {'SnapshotPath', 'SnapshotFileBase', 'SnapshotDirBase', 'SubhaloPath'}
     with open(config_path) as file:
         for line in file:
-            if line[0] == '#':
+            tokens = line.split('#', 1)[0].split('[', 1)[0].split()
+            if len(tokens) < 2:
                 continue
-            if 'MinSnapshotIndex' in line:
-                if (len(line.split()) > 1):
-                    config['MinSnapshotIndex'] = int(line.split()[-1])
-            if 'MaxSnapshotIndex' in line:
-                if (len(line.split()) > 1):
-                    config['MaxSnapshotIndex'] = int(line.split()[-1])
-            if 'SnapshotIdList' in line:
-                if (len(line.split()) > 1):
-                    config['SnapshotIdList'] = np.array(line.split()[1:]).astype(int)
-            if 'SnapshotPath' in line:
-                if (len(line.split()) > 1):
-                    config['SnapshotPath'] = line.split()[-1]
-            if 'SnapshotFileBase' in line:
-                if (len(line.split()) > 1):
-                    config['SnapshotFileBase'] = line.split()[-1]
-            if 'SnapshotDirBase' in line:
-                if (len(line.split()) > 1):
-                    config['SnapshotDirBase'] = line.split()[-1]
-            if 'SubhaloPath' in line:
-                if (len(line.split()) > 1):
-                    config['SubhaloPath'] = line.split()[-1]
+            key, values = tokens[0], tokens[1:]
+            if key in int_keys:
+                config[key] = int(values[0])
+            elif key in str_keys:
+                config[key] = values[0]
+            elif key == 'SnapshotIdList':
+                config[key] = np.array(values, dtype=int)
 
-    # If we have no SnapshotIdList, this means all snapshots are
-    # being analysed.
+    # Without SnapshotIdList, snapshot index i maps to snapshot ID i starting from 0.
     if 'SnapshotIdList' not in config:
-        config['SnapshotIdList'] = np.arange(config['MinSnapshotIndex'], config['MaxSnapshotIndex'] + 1)
+        config['SnapshotIdList'] = np.arange(0, config['MaxSnapshotIndex'] + 1)
 
     return config
 
@@ -158,7 +145,10 @@ def load_snapshot(file_path):
         its ParticleID, its progenitor ParticleID and the binary split tree.
     '''
 
-    file =  phdf5.MultiFile(file_path, file_nr_attr=("Header","NumFilesPerSnapshot"), comm=comm)
+    if "{file_nr}" in file_path:
+        file = phdf5.MultiFile(file_path, file_nr_attr=("Header", "NumFilesPerSnapshot"), comm=comm)
+    else:
+        file = phdf5.MultiFile([file_path], comm=comm)
 
     # Lists that will hold the split information for all eligible particle types
     # (gas, stars, black holes).
@@ -167,12 +157,11 @@ def load_snapshot(file_path):
     split_progenitors = []
     split_particle_ids = []
 
-    # Iterate over all the particle types that could have been split, and store
-    # the information of those that have split.
-    for particle_type in [0,4,5]:
-
-        # Load information from the snapshot
+    # MultiFile skips missing datasets and returns None if absent on every rank.
+    for particle_type in (0, 4, 5):
         counts = file.read(f"PartType{particle_type}/SplitCounts")
+        if counts is None:
+            continue
         trees = file.read(f"PartType{particle_type}/SplitTrees")
         particle_ids = file.read(f"PartType{particle_type}/ParticleIDs")
         progenitor_ids = file.read(f"PartType{particle_type}/ProgenitorParticleIDs")
@@ -185,11 +174,13 @@ def load_snapshot(file_path):
         split_progenitors.append(progenitor_ids[has_split])
 
     # Merge the lists into arrays, contained in a dict
-    split_data = {}
-    split_data["counts"]= np.hstack(split_counts)
-    split_data["trees"]= np.hstack(split_trees)
-    split_data["particle_ids"]= np.hstack(split_particle_ids)
-    split_data["progenitor_ids"]= np.hstack(split_progenitors)
+    empty = np.empty(0, dtype=np.int64)
+    split_data = {
+        "counts": np.hstack(split_counts) if split_counts else empty.copy(),
+        "trees": np.hstack(split_trees) if split_trees else empty.copy(),
+        "particle_ids": np.hstack(split_particle_ids) if split_particle_ids else empty.copy(),
+        "progenitor_ids": np.hstack(split_progenitors) if split_progenitors else empty.copy(),
+    }
 
     return split_data
 
@@ -628,29 +619,19 @@ def generate_split_file(path_to_config, snapshot_index, path_to_split_log_files)
     output_base_dir = f"{config['SubhaloPath']}/ParticleSplits"
     output_file_name = f"{output_base_dir}/particle_splits_{config['SnapshotIdList'][snapshot_index]:04d}.hdf5"
     if comm_rank == 0:
-        if not os.path.exists(output_base_dir):
-            os.makedirs(output_base_dir)
+        os.makedirs(output_base_dir, exist_ok=True)
+    # Ensure ParticleSplits exists on all ranks before any rank writes output.
+    comm.barrier()
 
     #==========================================================================
-    # There will be no splits for snapshot 0, so we can skip its analysis
+    # There is no previous snapshot for MinSnapshotIndex, so skip its analysis
     #==========================================================================
-    if snapshot_index == 0:
+    if snapshot_index == config['MinSnapshotIndex']:
         if (comm_rank == 0):
             print(f"Skipping snapshot index {snapshot_index}")
 
         save({},output_file_name)
         return
-
-    #==========================================================================
-    # Load information for particles which overflowed split tree
-    #==========================================================================
-    overflow_data = None
-    if comm_rank == 0:
-        ref_snapshot_path = generate_path_to_snapshot(config, snapshot_index)
-        with h5py.File(ref_snapshot_path.format(file_nr=0), 'r') as file:
-            tree_size = file['PartType0/SplitTrees'].dtype.itemsize * 8
-        overflow_data = load_overflow_data(path_to_split_log_files, tree_size)
-    overflow_data = comm.bcast(overflow_data, root=0)
 
     #==========================================================================
     # Load data for snapshot N.
@@ -661,7 +642,6 @@ def generate_split_file(path_to_config, snapshot_index, path_to_split_log_files)
     # Load the data
     new_snapshot_path = generate_path_to_snapshot(config, snapshot_index)
     new_data = load_snapshot(new_snapshot_path)
-
     # Get how many particles that have been split exist in current snapshot
     total_number_splits = comm.allreduce(len(new_data["counts"]))
 
@@ -673,6 +653,13 @@ def generate_split_file(path_to_config, snapshot_index, path_to_split_log_files)
         return
 
     #==========================================================================
+    overflow_data = None
+    if path_to_split_log_files is not None:
+        # Use the actual loaded tree dtype, including types absent from file zero.
+        if comm_rank == 0:
+            overflow_data = load_overflow_data(path_to_split_log_files, new_data["trees"].dtype.itemsize * 8)
+        overflow_data = comm.bcast(overflow_data, root=0)
+
     # Load data for snapshot N - 1.
     #==========================================================================
     if comm_rank == 0:

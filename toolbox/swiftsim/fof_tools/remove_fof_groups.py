@@ -42,30 +42,6 @@ def load_group_catalogues(catalogue_filenames):
     return group_ids, group_sizes
 
 
-def read_particle_groups(snapshot_path, particle_type):
-    """
-    Reads the assigned FoF IDs ids of particles of a given particle type.
-
-    Parameters
-    ----------
-    snapshot_path: str
-        Path to the Swift particle snapshot.
-    particle_type: int
-        Particle type to read.
-
-    Returns
-    -------
-    particle_group_ids: np.ndarray
-        Host FoF group ID for each particle of the requested type.
-    """
-    file = phdf5.MultiFile(
-        snapshot_path, file_nr_attr=("Header", "NumFilesPerSnapshot"), comm=comm
-    )
-    particle_group_ids = file.read(f"PartType{particle_type}/FOFGroupIDs_old")
-
-    return particle_group_ids
-
-
 def copy_attrs(src_obj, dst_obj):
     for key, val in src_obj.attrs.items():
         dst_obj.attrs[key] = val
@@ -136,10 +112,15 @@ def remove_fof_groups(
     )
     if comm_rank == 0:
         with h5py.File(snap_filepath.format(file_nr=0), "r") as file:
-            nr_files = file["Header"].attrs["NumFilesPerSnapshot"][0]
+            if snapshot_is_distributed:
+                nr_files = int(file["Header"].attrs["NumFilesPerSnapshot"][0])
+            else:
+                nr_files = 1
+                if file["Header"].attrs.get("Virtual", [0])[0] == 1 and comm_size > 1:
+                    print("Can't read a virtual snapshot file with multiple ranks")
+                    comm.Abort()
         output_dirname = os.path.dirname(output_filepath)
-        if not os.path.exists(output_dirname):
-            os.makedirs(output_dirname, exist_ok=True)
+        os.makedirs(output_dirname, exist_ok=True)
         if os.path.exists(output_filepath.format(file_nr=0)):
             print('Output file already exist')
             comm.Abort()
@@ -149,6 +130,8 @@ def remove_fof_groups(
     else:
         nr_files = None
     nr_files = comm.bcast(nr_files)
+    # Wait for rank 0 to finish creating output_dirname before other ranks open files in it.
+    comm.barrier()
 
     # The FOF virtual files sometimes have NumFilesPerSnapshot != 1, so we
     # explicity create a list of the filenames to pass to MultiFile
@@ -251,78 +234,28 @@ def remove_fof_groups(
         remove_group = None
     remove_group = comm.bcast(remove_group)
 
-    # Before changing anything, make sure that we have renamed the original FOF dataset
-    if comm_rank == 0:
-        print("Renaming original FOF dataset to FOFGroupIDs_old.")
-    for i_file in range(
-        first_file[comm_rank], first_file[comm_rank] + files_per_rank[comm_rank]
-    ):
+    # Each output chunk has one writer. Types can differ between chunks.
+    for i_file in range(first_file[comm_rank], first_file[comm_rank] + files_per_rank[comm_rank]):
         with h5py.File(output_filepath.format(file_nr=i_file), "a") as file:
-            for particle_type in [0, 1, 4, 5]:
-                # Check we will not overwrite anything by accident
-                assert f"PartType{particle_type}/FOFGroupIDs_old" not in file
-
-                group = file[f"PartType{particle_type}"]
+            for name in file:
+                if not name.startswith("PartType") or not name[8:].isdigit():
+                    continue
+                group = file[name]
+                if "FOFGroupIDs" not in group:
+                    continue
                 group.move("FOFGroupIDs", "FOFGroupIDs_old")
-    comm.barrier()
-
-    # Load the fof group ids of each particle type.
-    file = phdf5.MultiFile(
-        output_filepath,
-        file_nr_attr=("Header", "NumFilesPerSnapshot"),
-        comm=comm,
-    )
-    if comm_rank == 0:
-        print(f"Reading snapshot catalogue for snapshot number {snap_nr}")
-    for particle_type in [0, 1, 4, 5]:
-        if comm_rank == 0:
-            print(f"Doing PartType{particle_type}")
-
-        # Read memberships
-        data = {}
-        data[f"FOFGroupIDs"] = read_particle_groups(output_filepath, particle_type)
-        comm.barrier()
-
-        # Find those we need to remove
-        mask = data[f"FOFGroupIDs"] != null_group_id
-        mask[mask] = remove_group[data["FOFGroupIDs"][mask]]
-        data[f"FOFGroupIDs"][mask] = null_group_id
-
-        # Check how many particles of this type we have per file
-        number_particles_per_file = file.get_elements_per_file(
-            f"PartType{particle_type}/FOFGroupIDs_old"
-        )
-        comm.barrier()
-
-        # Save
-        file.write(
-            data,
-            number_particles_per_file,
-            output_filepath,
-            "a",
-            group=f"PartType{particle_type}",
-        )
-
-        comm.barrier()
-    comm.barrier()
-
-    if comm_rank == 0:
-        print("Copying attributes from old to new FOF dataset.")
-    for i_file in range(
-        first_file[comm_rank], first_file[comm_rank] + files_per_rank[comm_rank]
-    ):
-        with h5py.File(output_filepath.format(file_nr=i_file), "a") as file:
-            for particle_type in [0, 1, 4, 5]:
-                attributes = dict(
-                    file[f"PartType{particle_type}/FOFGroupIDs_old"].attrs
-                )
-                for attr, value in attributes.items():
-                    file[f"PartType{particle_type}/FOFGroupIDs"].attrs[attr] = value
-
-                # Update the description of the old FOF group ids, to prevent confusion
-                file[f"PartType{particle_type}/FOFGroupIDs_old"].attrs[
-                    "Description"
-                ] = "Old values of the Friends-Of-Friends ID membership of particles. Use the new dataset instead."
+                old = group["FOFGroupIDs_old"]
+                new = group.create_dataset("FOFGroupIDs", shape=old.shape, dtype=old.dtype)
+                copy_attrs(old, new)
+                # Bound memory use even when a single file contains the entire snapshot.
+                for start in range(0, len(old), 1 << 20):
+                    rows = slice(start, start + (1 << 20))
+                    ids = old[rows]
+                    mask = ids != null_group_id
+                    mask[mask] = remove_group[ids[mask]]
+                    ids[mask] = null_group_id
+                    new[rows] = ids
+                old.attrs["Description"] = "Original Friends-Of-Friends membership before filtering."
     comm.barrier()
 
     if comm_rank == 0:
